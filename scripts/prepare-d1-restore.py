@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -137,42 +139,57 @@ def prepare(source: Path, destination: Path) -> dict[str, int]:
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         row_count = 0
-        with destination.open("w", encoding="utf-8", newline="\n") as output:
-            output.write("-- PROCHÉLIA D1 restore generated from a locally validated SQLite backup.\n")
-            output.write("-- Tables are created first; data is inserted in foreign-key dependency order.\n")
-            output.write("-- Transaction wrappers and transient PRAGMAs are intentionally omitted.\n\n")
+        temporary = tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+            delete=False,
+        )
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary as output:
+                output.write("-- PROCHÉLIA D1 restore generated from a locally validated SQLite backup.\n")
+                output.write("-- Tables are created first; data is inserted in foreign-key dependency order.\n")
+                output.write("-- Transaction wrappers and transient PRAGMAs are intentionally omitted.\n\n")
 
-            output.write("-- Schema: tables\n")
-            # D1 validates referenced tables while executing CREATE TABLE. Keep
-            # the same parent-first topological order for schema creation as for
-            # row insertion; alphabetical order can create a child before its FK
-            # parent (for example organizations), causing "no such table".
-            for table in order:
-                write_d1_statement(output, schema_sql[table])
+                output.write("-- Schema: tables\n")
+                # D1 validates referenced tables while executing CREATE TABLE. Keep
+                # the same parent-first topological order for schema creation as for
+                # row insertion; alphabetical order can create a child before its FK
+                # parent (for example organizations), causing "no such table".
+                for table in order:
+                    write_d1_statement(output, schema_sql[table])
 
-            output.write("\n-- Data: parent tables before dependent tables\n")
-            for table in order:
-                columns = [str(row["name"]) for row in db.execute(
-                    f"PRAGMA table_info({quote_identifier(table)})"
-                )]
-                if not columns:
-                    raise ValueError(f"Could not inspect columns for table: {table}")
-                column_sql = ", ".join(quote_identifier(column) for column in columns)
-                selected_columns = ", ".join(quote_identifier(column) for column in columns)
-                select_sql = f"SELECT {selected_columns} FROM {quote_identifier(table)}"
-                cursor = db.execute(select_sql)
-                for row in cursor:
-                    values = ", ".join(sql_literal(row[column]) for column in columns)
-                    write_d1_statement(
-                        output,
-                        f"INSERT INTO {quote_identifier(table)} ({column_sql}) VALUES ({values})",
-                    )
-                    row_count += 1
+                output.write("\n-- Data: parent tables before dependent tables\n")
+                for table in order:
+                    columns = [str(row["name"]) for row in db.execute(
+                        f"PRAGMA table_info({quote_identifier(table)})"
+                    )]
+                    if not columns:
+                        raise ValueError(f"Could not inspect columns for table: {table}")
+                    column_sql = ", ".join(quote_identifier(column) for column in columns)
+                    selected_columns = ", ".join(quote_identifier(column) for column in columns)
+                    select_sql = f"SELECT {selected_columns} FROM {quote_identifier(table)}"
+                    cursor = db.execute(select_sql)
+                    for row in cursor:
+                        values = ", ".join(sql_literal(row[column]) for column in columns)
+                        write_d1_statement(
+                            output,
+                            f"INSERT INTO {quote_identifier(table)} ({column_sql}) VALUES ({values})",
+                        )
+                        row_count += 1
 
-            output.write("\n-- Schema: indexes, triggers and views (after data import)\n")
-            for row in objects:
-                if row["type"] in ("index", "trigger", "view") and row["sql"]:
-                    write_d1_statement(output, str(row["sql"]))
+                output.write("\n-- Schema: indexes, triggers and views (after data import)\n")
+                for row in objects:
+                    if row["type"] in ("index", "trigger", "view") and row["sql"]:
+                        write_d1_statement(output, str(row["sql"]))
+            os.replace(temporary_path, destination)
+        except Exception:
+            temporary_path.unlink(missing_ok=True)
+            raise
 
         return {"tables": len(tables), "rows": row_count, "ordered_tables": len(order)}
     finally:
