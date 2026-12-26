@@ -166,6 +166,7 @@ class PrepareD1RestoreTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("D1 SQL statement is", result.stderr)
             self.assertIn("safe maximum is 90000 bytes", result.stderr)
+            self.assertFalse(output.exists(), "failed preparation must not leave a partial SQL artifact")
 
 
 if __name__ == "__main__":
