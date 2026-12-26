@@ -19,7 +19,7 @@ test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment 
   assert.match(workflow, /\.result\.services\.PROCHELIA_API\.service == \$worker/);
   assert.match(workflow, /PAGES_PREVIEW_URL=%s/);
   const wrangler = await readFile(new URL("../scripts/generate-preview-wrangler-config.mjs", import.meta.url), "utf8");
-  assert.match(wrangler, /https:\/\/d8958074\\.prochelia\\.pages\\.dev/);
+  assert.ok(wrangler.includes("\"https://d8958074.prochelia.pages.dev\""));
   assert.doesNotMatch(workflow, /PAGES_DEPLOYMENT_ID/);
   assert.doesNotMatch(workflow, /\.result\.d1_databases\.DB\.id/);
   assert.doesNotMatch(workflow, /PREVIEW_DB_ID: 04f52830-ef5a-4f17-a640-42bbc2381bba/);
