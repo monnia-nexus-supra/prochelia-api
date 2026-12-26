@@ -58,11 +58,11 @@ test("Preview directory acceptance exercises the deployed Worker and determinist
 
 
 test("Preview E2E asserts the nested pagination object returned by the directory API", () => {
-  assert.match(workflow, /firstBody\\.pagination\\?\\.has_more !== true/);
-  assert.match(workflow, /firstBody\\.pagination\\?\\.next_offset !== clientOffset \\+ 100/);
-  assert.match(workflow, /secondBody\\.pagination\\?\\.has_more !== false/);
-  assert.match(workflow, /providerBody\\.pagination\\?\\.has_more !== false/);
-  assert.doesNotMatch(workflow, /firstBody\\.has_more|secondBody\\.has_more|providerBody\\.has_more/);
+  assert.match(workflow, /firstBody\.pagination\?\.has_more !== true/);
+  assert.match(workflow, /firstBody\.pagination\?\.next_offset !== clientOffset \+ 100/);
+  assert.match(workflow, /secondBody\.pagination\?\.has_more !== false/);
+  assert.match(workflow, /providerBody\.pagination\?\.has_more !== false/);
+  assert.doesNotMatch(workflow, /firstBody\.has_more|secondBody\.has_more|providerBody\.has_more/);
 });
 
 test("Preview acceptance exercises the Pages BFF and the Worker with the same synthetic session fixtures", () => {
