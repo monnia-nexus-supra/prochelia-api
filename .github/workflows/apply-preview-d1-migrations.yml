@@ -156,6 +156,7 @@ jobs:
           previous={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0025_payment_tenant_scope.sql"}
           applied_0026={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0026_organization_resource_links.sql"}
           applied_0032={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0032_repair_organizations_status_index.sql"}
+          applied_0032={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0032_repair_organizations_status_index.sql"}
           def normalized(sql):
               return " ".join((sql or "").lower().replace("if not exists", "").split())
           expected_table="""CREATE TABLE organization_resource_links (
