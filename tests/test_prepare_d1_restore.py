@@ -45,6 +45,7 @@ class PrepareD1RestoreTests(unittest.TestCase):
             )
             sql = output.read_text(encoding="utf-8")
             self.assertNotIn("BEGIN TRANSACTION", sql.upper())
+            self.assertLess(sql.index("CREATE TABLE parents"), sql.index("CREATE TABLE children"))
             self.assertLess(sql.index("INSERT INTO \"parents\""), sql.index("INSERT INTO \"children\""))
             self.assertGreater(sql.index("CREATE INDEX idx_children_parent"), sql.index("INSERT INTO \"children\""))
             self.assertGreater(sql.index("CREATE TRIGGER children_audit"), sql.index("INSERT INTO \"children\""))
@@ -56,9 +57,10 @@ class PrepareD1RestoreTests(unittest.TestCase):
             self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(restored.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(restored.execute("SELECT COUNT(*) FROM children").fetchone()[0], 1)
-            self.assertEqual(restored.execute("SELECT COUNT(*) FROM audit").fetchone()[0], 1)
+            # Restore-time inserts intentionally do not fire newly recreated triggers.
+            self.assertEqual(restored.execute("SELECT COUNT(*) FROM audit").fetchone()[0], 0)
             restored.execute("INSERT INTO children VALUES ('c2', 'p1', 'child 2')")
-            self.assertEqual(restored.execute("SELECT COUNT(*) FROM audit").fetchone()[0], 2)
+            self.assertEqual(restored.execute("SELECT COUNT(*) FROM audit").fetchone()[0], 1)
             restored.close()
 
     def test_circular_foreign_key_graph_is_rejected(self):
