@@ -71,6 +71,22 @@ def foreign_key_order(db: sqlite3.Connection, tables: list[str]) -> list[str]:
     return ordered
 
 
+# Cloudflare D1 currently caps each individual SQL statement at 100,000 bytes.
+# Keep a 10 KB margin for parser/API differences and UTF-8 byte length.
+MAX_D1_STATEMENT_BYTES = 90_000
+
+
+def write_d1_statement(output, statement: str) -> None:
+    normalized = statement.rstrip(";") + ";"
+    size = len(normalized.encode("utf-8"))
+    if size > MAX_D1_STATEMENT_BYTES:
+        raise ValueError(
+            f"D1 SQL statement is {size} bytes; safe maximum is "
+            f"{MAX_D1_STATEMENT_BYTES} bytes. Refusing to generate an import that D1 may reject."
+        )
+    output.write(normalized + "\\n")
+
+
 def prepare(source: Path, destination: Path) -> dict[str, int]:
     uri = source.resolve().as_uri() + "?mode=ro"
     db = sqlite3.connect(uri, uri=True)
