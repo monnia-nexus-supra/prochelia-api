@@ -284,7 +284,7 @@ jobs:
           await expectStatus('/api/clients?offset=not-a-number', manager, 400);
           const first = await expectStatus('/api/clients?offset=' + clientOffset, manager, 200);
           const firstBody = await first.json();
-          if (!Array.isArray(firstBody.items) || firstBody.items.length !== 100 || firstBody.has_more !== true || firstBody.next_offset !== clientOffset + 100 ||
+          if (!Array.isArray(firstBody.items) || firstBody.items.length !== 100 || firstBody.pagination?.has_more !== true || firstBody.pagination?.next_offset !== clientOffset + 100 ||
               firstBody.scope?.tenant_scoped !== true || firstBody.scope?.organization_id !== prefix + 'organization') {
             throw new Error('Client directory first-page pagination contract mismatch');
           }
@@ -293,7 +293,7 @@ jobs:
           }
           const second = await expectStatus('/api/clients?offset=' + (clientOffset + 100), manager, 200);
           const secondBody = await second.json();
-          if (secondBody.items.length !== 1 || secondBody.has_more !== false || secondBody.next_offset !== null || secondBody.items.some(row => row.id === prefix + 'foreign-client') || !secondBody.items[0].id.startsWith(prefix + 'client-')) {
+          if (secondBody.items.length !== 1 || secondBody.pagination?.has_more !== false || secondBody.pagination?.next_offset !== null || secondBody.items.some(row => row.id === prefix + 'foreign-client') || !secondBody.items[0].id.startsWith(prefix + 'client-')) {
             throw new Error('Client directory final-page contract mismatch');
           }
           const providers = await expectStatus('/api/intervenants?offset=' + providerOffset, manager, 200);
@@ -302,7 +302,7 @@ jobs:
               !providerBody.items.some(row => row.id === prefix + 'intervenant')) {
             throw new Error('Intervenant directory did not return the synthetic Preview fixture');
           }
-          if (providerBody.has_more !== false || providerBody.next_offset !== null) {
+          if (providerBody.pagination?.has_more !== false || providerBody.pagination?.next_offset !== null) {
             throw new Error('Intervenant directory pagination end marker mismatch');
           }
           // Authenticate a second manager in a second organization and prove isolation in both directions.
