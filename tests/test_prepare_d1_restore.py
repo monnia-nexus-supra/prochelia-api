@@ -147,5 +147,26 @@ class PrepareD1RestoreTests(unittest.TestCase):
             restored.close()
 
 
+    def test_oversized_statement_is_rejected_before_d1_import(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "oversized.sqlite"
+            output = root / "restore.sql"
+            db = sqlite3.connect(source)
+            db.execute("CREATE TABLE payloads (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+            db.execute("INSERT INTO payloads (id, payload) VALUES (1, ?)", ("x" * 95_000,))
+            db.commit()
+            db.close()
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--source", str(source), "--output", str(output)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("D1 SQL statement is", result.stderr)
+            self.assertIn("safe maximum is 90000 bytes", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
