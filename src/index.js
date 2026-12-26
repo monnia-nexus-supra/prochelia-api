@@ -358,6 +358,7 @@ async function me(request, env) {
   return json({ ok: true, authenticated: true, version: VERSION, user: auth.user });
 }
 
+// Per-account preference: French is the fallback; each authenticated user changes only their own setting.
 const SUPPORTED_ACCOUNT_LANGUAGES = new Set(["fr","en","ar","kab","ary","zgh","tzm","rif","shi","ber","wo","sw","ha","yo","ig","am","om","so","zu","xh","af","st","tn","ts","ve","nr","nso","rw","rn","sn","ny","mg","ln","kg","sg","ff","bm","ee","ak","tw","gaa","lg","lu","ti","gez","dz","mfe","pcm","kri","luy","mer","kam","ki","mas","vai","men","tem","fat","fon","mos","bci","dyu","sus","man","jgo","bss","dua","ewo","bas","ksf","tiv","efi","ann","bin","ach","lgg","es","pt","pt-br","de","it","nl","sv","no","da","fi","is","pl","cs","sk","sl","hr","sr","bs","mk","bg","ro","hu","el","tr","az","hy","ka","ru","uk","be","kk","uz","ky","tg","tk","fa","ur","ps","hi","bn","pa","gu","mr","ne","si","ta","te","kn","ml","th","lo","km","my","vi","id","ms","tl","zh","zh-hans","zh-hant","ja","ko","mn","he","yi","ku","sd","dv","jv","su","ceb","haw","mi","sm","to","fj","pap","ht","qu","gn","ay","nah","eu","ca","gl","cy","ga","gd","mt","lb","fo","sq","et","lv","lt"]);
 
 async function updateLanguagePreference(request, env) {
