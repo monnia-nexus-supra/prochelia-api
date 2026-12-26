@@ -29,7 +29,8 @@ const preview = {
       "https://db884f74.prochelia.pages.dev",
       "https://repair-prochelia-frontend-xs.prochelia.pages.dev",
       "https://belybuz-frontend-reconcile-m.prochelia.pages.dev",
-      "https://68564329.prochelia.pages.dev"
+      "https://68564329.prochelia.pages.dev",
+      "https://3eec523a.prochelia.pages.dev"
     ].join(",")
   },
   d1_databases: [{
