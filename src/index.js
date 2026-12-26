@@ -358,7 +358,7 @@ async function me(request, env) {
   return json({ ok: true, authenticated: true, version: VERSION, user: auth.user });
 }
 
-const SUPPORTED_ACCOUNT_LANGUAGES = new Set(['fr', 'en', 'ar']);
+const SUPPORTED_ACCOUNT_LANGUAGES = new Set(['fr', 'en', 'ar', 'kab']);
 
 async function updateLanguagePreference(request, env) {
   if (!env.DB) return json({ ok: false, database: false, error: 'DATABASE_REQUIRED', version: VERSION }, 503);
