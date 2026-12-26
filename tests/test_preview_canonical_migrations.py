@@ -1,4 +1,6 @@
 import sqlite3
+import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,20 +53,29 @@ db.execute("PRAGMA foreign_keys = ON")
 # Start from a truly empty D1 database, matching the newly created EU Preview target.
 for name in EXPECTED:
     db.executescript((MIGRATIONS / name).read_text(encoding="utf-8"))
-# Account language defaults to French and accepts only supported locales.
+# Account language defaults to French. The DB validates tag shape while the API
+# owns the supported-locale allowlist so adding languages does not require DDL.
 db.execute(
     """INSERT INTO users (id, role, email, first_name, last_name, password_hash)
        VALUES ('locale-test', 'client', 'locale-test@example.invalid', 'Locale', 'Test', 'NOT_AUTHENTICATABLE')"""
 )
 assert db.execute("SELECT preferred_language FROM users WHERE id='locale-test'").fetchone()[0] == "fr"
-for locale in ("en", "ar"):
+api_source = (ROOT / "src" / "index.js").read_text(encoding="utf-8")
+match = re.search(r"const SUPPORTED_ACCOUNT_LANGUAGES = new Set\((\[[\s\S]*?\])\);", api_source)
+assert match, "API must define an explicit supported language allowlist"
+supported_locales = json.loads(match.group(1))
+assert len(supported_locales) >= 100 and len(set(supported_locales)) == len(supported_locales)
+assert {"kab", "ary", "zgh", "tzm", "rif", "shi", "wo", "sw", "ha", "yo", "ig", "am"} <= set(supported_locales)
+assert "xx" not in supported_locales, "unknown but well-formed locale must remain blocked by the API allowlist"
+for locale in supported_locales:
     db.execute("UPDATE users SET preferred_language=? WHERE id='locale-test'", (locale,))
     assert db.execute("SELECT preferred_language FROM users WHERE id='locale-test'").fetchone()[0] == locale
-try:
-    db.execute("UPDATE users SET preferred_language='xx' WHERE id='locale-test'")
-    raise AssertionError("unsupported locale unexpectedly accepted")
-except sqlite3.IntegrityError:
-    pass
+for malformed in ("x", "en_US", "-fr", "fr-", "FR", "a" * 36):
+    try:
+        db.execute("UPDATE users SET preferred_language=? WHERE id='locale-test'", (malformed,))
+        raise AssertionError(f"malformed locale unexpectedly accepted: {malformed}")
+    except sqlite3.IntegrityError:
+        pass
 
 assert "organization_resource_links" in {
     row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
