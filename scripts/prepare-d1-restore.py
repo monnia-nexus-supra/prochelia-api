@@ -84,7 +84,7 @@ def write_d1_statement(output, statement: str) -> None:
             f"D1 SQL statement is {size} bytes; safe maximum is "
             f"{MAX_D1_STATEMENT_BYTES} bytes. Refusing to generate an import that D1 may reject."
         )
-    output.write(normalized + "\\n")
+    output.write(normalized + "\n")
 
 
 def prepare(source: Path, destination: Path) -> dict[str, int]:
@@ -148,7 +148,7 @@ def prepare(source: Path, destination: Path) -> dict[str, int]:
             # row insertion; alphabetical order can create a child before its FK
             # parent (for example organizations), causing "no such table".
             for table in order:
-                output.write(schema_sql[table].rstrip(";") + ";\n")
+                write_d1_statement(output, schema_sql[table])
 
             output.write("\n-- Data: parent tables before dependent tables\n")
             for table in order:
@@ -163,15 +163,16 @@ def prepare(source: Path, destination: Path) -> dict[str, int]:
                 cursor = db.execute(select_sql)
                 for row in cursor:
                     values = ", ".join(sql_literal(row[column]) for column in columns)
-                    output.write(
-                        f"INSERT INTO {quote_identifier(table)} ({column_sql}) VALUES ({values});\n"
+                    write_d1_statement(
+                        output,
+                        f"INSERT INTO {quote_identifier(table)} ({column_sql}) VALUES ({values})",
                     )
                     row_count += 1
 
             output.write("\n-- Schema: indexes, triggers and views (after data import)\n")
             for row in objects:
                 if row["type"] in ("index", "trigger", "view") and row["sql"]:
-                    output.write(str(row["sql"]).rstrip(";") + ";\n")
+                    write_d1_statement(output, str(row["sql"]))
 
         return {"tables": len(tables), "rows": row_count, "ordered_tables": len(order)}
     finally:
