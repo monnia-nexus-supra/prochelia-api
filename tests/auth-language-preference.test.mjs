@@ -4,8 +4,13 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 
-test("authenticated language preference is independent and limited to supported locales including Kabyle", () => {
-  assert.match(source, /const SUPPORTED_ACCOUNT_LANGUAGES = new Set\(\['fr', 'en', 'ar', 'kab'\]\)/);
+test("authenticated language preference supports an extensible registry of 100+ locale tags", () => {
+  const match = source.match(/const SUPPORTED_ACCOUNT_LANGUAGES = new Set\(\[([\s\S]*?)\]\)/);
+  assert.ok(match, "API language allowlist must be explicit");
+  const languages = Function("return " + match[1])();
+  assert.ok(languages.length >= 100, "at least 100 locale tags must be supported");
+  assert.equal(new Set(languages).size, languages.length, "locale tags must be unique");
+  for (const code of ["fr","en","ar","kab","ary","zgh","tzm","rif","shi","wo","sw","ha","yo","ig","am","so","ln","bm","ff","zu","xh"]) assert.ok(languages.includes(code), "missing " + code);
   assert.match(source, /async function updateLanguagePreference\(request, env\)/);
   assert.match(source, /UPDATE users SET preferred_language = \?, updated_at = CURRENT_TIMESTAMP WHERE id = \? AND status = 'active'/);
   assert.match(source, /url\.pathname === '\/api\/auth\/language'/);
