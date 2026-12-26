@@ -127,7 +127,11 @@ def prepare(source: Path, destination: Path) -> dict[str, int]:
             output.write("-- Transaction wrappers and transient PRAGMAs are intentionally omitted.\n\n")
 
             output.write("-- Schema: tables\n")
-            for table in sorted(tables):
+            # D1 validates referenced tables while executing CREATE TABLE. Keep
+            # the same parent-first topological order for schema creation as for
+            # row insertion; alphabetical order can create a child before its FK
+            # parent (for example organizations), causing "no such table".
+            for table in order:
                 output.write(schema_sql[table].rstrip(";") + ";\n")
 
             output.write("\n-- Data: parent tables before dependent tables\n")
