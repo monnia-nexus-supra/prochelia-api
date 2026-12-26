@@ -12,7 +12,7 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
 });
 
-test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment by frontend commit", () => {
+test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment by frontend commit", async () => {
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
   assert.match(workflow, /PAGES_PREVIEW_COMMIT: deb0a5f59892793aa513a112f392e9fc7c99fa1e/);
   assert.match(workflow, /deployments\?env=preview&per_page=20/);
