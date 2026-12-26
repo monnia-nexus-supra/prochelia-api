@@ -69,3 +69,8 @@ test("Post-restore checks parse Wrangler JSON explicitly and fail closed", () =>
   assert.ok(workflow.includes("len(valid) != 1"));
   assert.ok(!workflow.includes("select(has("));
 });
+
+test("Local SQLite restore checks stop immediately on the first SQL error", () => {
+  assert.ok(workflow.includes('sqlite3 -bail "$RUNNER_TEMP/prochelia-restore/local-check.sqlite"'));
+  assert.ok(workflow.includes('| sqlite3 -bail "$RUNNER_TEMP/prochelia-restore/prepared-check.sqlite"'));
+});
