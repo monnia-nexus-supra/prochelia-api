@@ -41,6 +41,15 @@ test("Restore validates encryption, checksum and SQLite integrity before remote 
   assert.ok(workflow.indexOf("Decrypt, verify checksum and test local SQLite restoration") < workflow.indexOf("Restore only into the isolated D1 database"));
 });
 
+test("Remote restore uses a dependency-ordered D1-compatible SQL artifact", () => {
+  assert.ok(workflow.includes("scripts/prepare-d1-restore.py"));
+  assert.ok(workflow.includes("Prepare D1-compatible parent-first restore"));
+  assert.ok(workflow.includes("prepared-check.sqlite"));
+  assert.ok(workflow.includes("PRAGMA foreign_keys=ON"));
+  assert.ok(workflow.includes('--file="$RUNNER_TEMP/prochelia-restore/prepared.sql"'));
+  assert.ok(!workflow.includes('--file="$RUNNER_TEMP/prochelia-restore/backup.sql"'));
+});
+
 test("Isolated restore target must be empty and is checked after restoration", () => {
   assert.ok(workflow.includes("Confirm isolated restore database is empty before any remote write"));
   assert.ok(workflow.includes("pre-restore.json"));
