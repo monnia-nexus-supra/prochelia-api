@@ -58,7 +58,8 @@ if (preview.name === production.name ||
     preview.r2_buckets[0].jurisdiction !== "eu" ||
     preview.r2_buckets[1].bucket_name !== expectedPreviewEvidenceBucket ||
     preview.r2_buckets[1].jurisdiction !== "eu" ||
-    preview.vars.BELYBUZ_HOME_SERVICES_ENABLED !== "false") {
+    preview.vars.BELYBUZ_HOME_SERVICES_ENABLED !== "false" ||
+    !preview.vars.CORS_ORIGIN.split(",").includes("https://d8958074.prochelia.pages.dev")) {
   throw new Error("Preview resources are not isolated and explicitly EU-scoped");
 }
 
