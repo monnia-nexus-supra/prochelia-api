@@ -99,7 +99,6 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /all 34 migrations pending/);
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migration 0033 pending/);
-  assert.match(workflow, /migration 0033 pending/);
   assert.match(workflow, /SELECT type, name, sql FROM sqlite_master ORDER BY type, name/);
   assert.match(workflow, /registry_present/);
   assert.match(workflow, /non_internal/);
@@ -224,7 +223,7 @@ test("all 34 canonical migrations required by the remote apply gate physically e
     "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql",
     "0027_home_services_canonical_workflow.sql", "0028_home_services_private_evidence.sql",
     "0029_home_services_scan_leases.sql", "0030_home_services_consent_insert_guard.sql",
-    "0031_data_export_jobs.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0033_user_language_preference.sql"
+    "0031_data_export_jobs.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql"
   ];
   const actual = new Set(await readdir(new URL("../migrations-preview-canonical/", import.meta.url)));
   const missing = expected.filter(name => !actual.has(name));
@@ -350,6 +349,5 @@ test("Preview repair migration restores only the missing organization status ind
   assert.match(workflow, /IFS=: read -r _ request response/);
   assert.match(workflow, /exact 27-entry post-0026 baseline/);
   assert.match(workflow, /0032_repair_organizations_status_index\.sql/);
-  assert.match(workflow, /0033_user_language_preference\.sql/);
   assert.match(workflow, /0033_user_language_preference\.sql/);
 });
