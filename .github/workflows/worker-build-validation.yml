@@ -47,8 +47,8 @@ jobs:
           node --experimental-default-type=module --check src/index.js
           node --experimental-default-type=module --check src/v7.js
           node --experimental-default-type=module --check src/v7-routes.js
-      - name: Test authenticated per-account language preference contract
-        run: node --test tests/auth-language-preference.test.mjs
+      - name: Test language, Preview CORS and Pages-to-Worker E2E contracts
+        run: node --test tests/auth-language-preference.test.mjs tests/deploy-preview-workflow.test.mjs tests/preview-e2e-workflow.test.mjs
       - name: Lint guarded Preview deployment workflow
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
