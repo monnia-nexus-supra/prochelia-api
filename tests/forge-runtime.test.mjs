@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { ForgeRuntime } from "../../src/forge/runtime.js";
+import { ForgeRuntime } from "../src/forge/runtime.js";
 
 function makeContext() {
   const database = new DatabaseSync(":memory:");
