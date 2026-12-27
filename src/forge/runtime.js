@@ -247,8 +247,8 @@ export class ForgeRuntime extends DurableObject {
       status: input.status, error_code: input.error_code || null,
       result_hash: input.result_hash || null
     });
-    return { ok: true, job: publicJob(this.#readRow(input.task_id, input.organization_id)) };
     if (input.status === "ADVISORY_READY") await this.#scheduleExpiryAlarm();
+    return { ok: true, job: publicJob(this.#readRow(input.task_id, input.organization_id)) };
   }
 
   async getJob(input) {
