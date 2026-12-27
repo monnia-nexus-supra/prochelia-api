@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { FORGE_GITHUB_APP_POLICY, validateForgeGitHubWrite, forgeGitHubReadRepository, forgeGitHubCreateBranch } from "../src/forge/github-app.js";
 const repo = "rzem92-png/prochelia-api";
 const sha = "a".repeat(40);
@@ -34,4 +35,36 @@ test("other repositories, unknown operations, merge and deploy are denied", () =
 test("missing App installation credentials fail closed without network access", async () => {
   await assert.rejects(() => forgeGitHubReadRepository({}), /FORGE_GITHUB_APP_NOT_CONFIGURED/);
   await assert.rejects(() => forgeGitHubCreateBranch({}, { branch, baseSha: sha }), /FORGE_GITHUB_APP_NOT_CONFIGURED/);
+});
+
+test("GitHub App JWT accepts a PKCS1 RSA key and scopes the installation token", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" }
+  });
+  const calls = [];
+  const env = {
+    FORGE_GITHUB_APP_ID: "123456",
+    FORGE_GITHUB_INSTALLATION_ID: "987654",
+    FORGE_GITHUB_PRIVATE_KEY: privateKey,
+    FORGE_GITHUB_FETCH: async (url, init) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes("/access_tokens")) {
+        return new Response(JSON.stringify({ token: "ghs-test-installation-token", expires_at: "2026-12-27T23:00:00Z" }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ full_name: repo }), { status: 200 });
+    }
+  };
+  const result = await forgeGitHubReadRepository(env);
+  assert.equal(result.full_name, repo);
+  assert.equal(calls.length, 2);
+  const jwt = calls[0].init.headers.authorization.slice("Bearer ".length);
+  const payload = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8"));
+  assert.equal(payload.iss, "123456");
+  assert.ok(payload.exp > payload.iat);
+  const request = JSON.parse(calls[0].init.body);
+  assert.deepEqual(request.repository_names, ["prochelia-api"]);
+  assert.deepEqual(request.permissions, { contents: "write", pull_requests: "write", metadata: "read" });
+  assert.equal(calls[1].init.headers.authorization, "Bearer ghs-test-installation-token");
 });
