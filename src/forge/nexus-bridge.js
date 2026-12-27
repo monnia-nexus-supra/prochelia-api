@@ -152,7 +152,7 @@ async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, a
     typeof report.summary === "string" &&
     report.summary.trim().length >= 12 &&
     report.summary.length <= 8000 &&
-    !/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/.test(report.summary)
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(report.summary)
   );
   return { agent_id: agentId, status: body.status, report_available: reportAvailable };
 }
