@@ -170,26 +170,35 @@ export async function forgeGitHubCreateBranch(env, { branch, baseSha }) {
  * expectedHeadSha is checked before mutation to reject a stale caller snapshot.
  * Workflow, deployment, environment, auth, finance and dependency-lock files are denied.
  */
-export async function forgeGitHubPutFile(env, { branch, path, content, message, expectedHeadSha, currentFileSha }) {
+export async function forgeGitHubPutFile(env, { branch, path, content: fileContent, message, expectedHeadSha }) {
   const decision = validateForgeGitHubWrite({
     repository: API_REPOSITORY, operation: "put_file", branch, path, expectedHeadSha
   });
   if (!decision.allowed) throw new Error(decision.reason);
-  if (typeof content !== "string" || content.length > 500000 ||
-      typeof message !== "string" || message.length > 200) {
+  if (typeof fileContent !== "string" || fileContent.length > 500000 ||
+      typeof message !== "string" || message.length > 200 ||
+      path.includes("\\") || path.includes("%") || /[\u0000-\u001f]/.test(path)) {
     throw new Error("FORGE_GITHUB_CONTENT_INVALID");
   }
-  const ref = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/ref/heads/" + encodeURIComponent(branch));
+  // Git Data API plus a non-forced ref update rejects a stale concurrent writer.
+  const refPath = "/repos/" + API_REPOSITORY + "/git/ref/heads/" + encodeURIComponent(branch);
+  const ref = await githubRequest(env, refPath);
   if (ref?.object?.sha !== expectedHeadSha) throw new Error("FORGE_GITHUB_STALE_HEAD");
-  const existing = await githubRequest(env, "/repos/" + API_REPOSITORY + "/contents/" +
-    path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(branch));
-  if (currentFileSha && existing?.sha !== currentFileSha) throw new Error("FORGE_GITHUB_STALE_FILE");
-  if (!currentFileSha && existing?.sha) throw new Error("FORGE_GITHUB_FILE_ALREADY_EXISTS");
-  const encoded = btoa(unescape(encodeURIComponent(content)));
-  return githubRequest(env, "/repos/" + API_REPOSITORY + "/contents/" +
-    path.split("/").map(encodeURIComponent).join("/"), "PUT", {
-      message, content: encoded, branch, ...(currentFileSha ? { sha: currentFileSha } : {})
-    });
+  const parent = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/commits/" + expectedHeadSha);
+  if (!parent?.tree?.sha) throw new Error("FORGE_GITHUB_BASE_TREE_UNAVAILABLE");
+  const blob = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/blobs", "POST", { content: fileContent, encoding: "utf-8" });
+  if (!blob?.sha) throw new Error("FORGE_GITHUB_BLOB_CREATE_FAILED");
+  const tree = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/trees", "POST", {
+    base_tree: parent.tree.sha, tree: [{ path, mode: "100644", type: "blob", sha: blob.sha }]
+  });
+  if (!tree?.sha) throw new Error("FORGE_GITHUB_TREE_CREATE_FAILED");
+  const commit = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/commits", "POST", {
+    message, tree: tree.sha, parents: [expectedHeadSha]
+  });
+  if (!commit?.sha) throw new Error("FORGE_GITHUB_COMMIT_CREATE_FAILED");
+  const updated = await githubRequest(env, refPath, "PATCH", { sha: commit.sha, force: false });
+  if (updated?.object?.sha !== commit.sha) throw new Error("FORGE_GITHUB_REF_UPDATE_UNCONFIRMED");
+  return { commit_sha: commit.sha, previous_head_sha: expectedHeadSha, branch };
 }
 
 /** Open Draft PR against main only; this adapter exposes no merge operation. */
