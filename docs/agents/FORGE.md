@@ -103,3 +103,35 @@ A green test suite on another SHA, a successful build without runtime tests, or 
 - No agent runtime, Durable Object, queue, scheduled worker, dashboard, tool adapter or alert channel has been implemented.
 - No secrets, bindings, migrations, production resources or frontend files have been changed.
 - Production remains NO-GO until independent release gates are satisfied.
+
+
+## Preview integration increment — FORGE × NEXUS SUPRA
+
+The current implementation adds a Preview-only coordination path; it is not deployed yet.
+
+### Runtime boundary
+- `src/forge/runtime.js` exports a SQLite-backed Durable Object, instantiated per organization as `org-<organization-id>`.
+- It stores a deterministic task ID, bounded technical objective, objective hash, specialist queue references, status, append-only audit events and a bounded advisory result with a seven-day expiry.
+- It does not store session cookies, API credentials, source files, customer documents or raw specialist reports.
+- It has no public `fetch()` route. The API Worker reaches it only through the Preview `FORGE_RUNTIME` binding.
+- Audit rows are protected by SQLite triggers against UPDATE and DELETE.
+
+### NEXUS SUPRA transversal handoff
+- `src/forge/nexus-bridge.js` exposes only `POST /api/forge/nexus/queue` and `GET /api/forge/nexus/jobs/:taskId`.
+- The bridge forwards only the existing `prochelia_session` cookie and `x-organization-id` to the private Preview service binding `NEXUS_SUPRA`; it never persists the cookie.
+- NEXUS independently validates the session, active organization and OWNER membership.
+- A governed task delegates to the existing NEXUS specialists `engineering` (ENGINEERING), `cyber` (SECURITY), and `auditor` (independent review), with MEDIUM risk. NEXUS's own queue and multi-agent reconciliation remain responsible for their advisory reports.
+- The task ID is derived from organization + caller idempotency key. Repeated submissions can resume missing specialist enqueues without creating duplicate NEXUS jobs.
+- A result is marked `ADVISORY_READY` only after all three reports are available and NEXUS reconciliation succeeds. Conflicts or missing reports remain blocked/partial.
+- All responses explicitly declare `execution_enabled=false`; no GitHub write, merge, deploy, D1 mutation or financial operation is exposed.
+
+### Preview-only deployment configuration
+- `scripts/generate-preview-wrangler-config.mjs` now adds the `FORGE_RUNTIME` SQLite Durable Object binding, migration tag `forge-runtime-v1`, and `NEXUS_SUPRA` service binding to `belybuz-nexus-supra-preview`.
+- The production `wrangler.jsonc` is deliberately unchanged and has neither binding nor migration.
+- The Preview deployment workflow remains manual and requires the existing explicit confirmation. No Preview deployment or remote Durable Object migration has been executed by this change.
+
+### What remains unimplemented
+- No autonomous repository coding, GitHub App credential, branch writer, CI trigger, or PR creation tool is connected to the Durable Object.
+- NEXUS's connector status currently reports GitHub, Cloudflare and Stripe as NOT_CONNECTED in its initial state; the existing specialist loop is advisory, not a coding executor.
+- No production integration, live heartbeat, external alerting, load/recovery/incident test or H24/7 SLO has been verified.
+- SENTINEL is not yet a deployed veto service. The NEXUS CYBER specialist is not a substitute for SENTINEL or an independent human security review.
