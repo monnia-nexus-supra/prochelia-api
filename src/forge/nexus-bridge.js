@@ -235,9 +235,14 @@ export async function handleForgeNexusBridge(request, env) {
         env, organizationId, cookie, taskId, payload.objective, agentId
       );
       if (!result.ok) {
+        // Preserve a retryable first-enqueue failure as QUEUING. FAILED is
+        // terminal in the FORGE state machine, so persisting it here would make
+        // the same idempotency key impossible to retry after a transient 429/5xx.
+        const failureStatus = queued.length ? "PARTIAL" :
+          result.retryable ? "QUEUING" : "FAILED";
         await runtime.setStatus({
           task_id: taskId, organization_id: organizationId,
-          status: queued.length ? "PARTIAL" : "FAILED",
+          status: failureStatus,
           error_code: "NEXUS_SPECIALIST_ENQUEUE_FAILED"
         });
         return jsonResponse({
