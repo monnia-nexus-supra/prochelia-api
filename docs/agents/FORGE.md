@@ -136,3 +136,22 @@ The current implementation adds a Preview-only coordination path; it is not depl
 - NEXUS's connector status currently reports GitHub, Cloudflare and Stripe as NOT_CONNECTED in its initial state; the existing specialist loop is advisory, not a coding executor.
 - No production integration, live heartbeat, external alerting, load/recovery/incident test or H24/7 SLO has been verified.
 - SENTINEL is not yet a deployed veto service. The NEXUS CYBER specialist is not a substitute for SENTINEL or an independent human security review.
+
+
+## Durable job state transitions — hardening increment
+
+The Durable Object enforces this state graph at the storage boundary; the bridge is not trusted to enforce it by itself:
+
+| Current state | Allowed next states |
+| --- | --- |
+| `QUEUING` | `QUEUING`, `QUEUED`, `RUNNING`, `PARTIAL`, `FAILED` |
+| `QUEUED` | `QUEUED`, `RUNNING`, `PARTIAL`, `BLOCKED`, `FAILED`, `ADVISORY_READY` |
+| `RUNNING` | `RUNNING`, `QUEUED`, `PARTIAL`, `BLOCKED`, `FAILED`, `ADVISORY_READY` |
+| `PARTIAL` | `PARTIAL`, `QUEUING`, `QUEUED`, `RUNNING`, `BLOCKED`, `FAILED`, `ADVISORY_READY` |
+| `FAILED` | `FAILED` only |
+| `BLOCKED` | `BLOCKED` only |
+| `ADVISORY_READY` | `ADVISORY_READY` only |
+
+Same-state writes are idempotent. `FAILED`, `BLOCKED` and `ADVISORY_READY` are terminal for ordinary bridge/runtime updates. A future retry workflow must be a distinct, explicitly authorized operation with its own audit event and tests; no implicit terminal-state reopening is allowed.
+
+Both `setStatus()` and `recordQueueItem()` validate transitions before writing. The V7 regression suite covers every source/target pair, terminal-state reopening attempts, and malformed/unknown states through the pure state-machine contract. This is a unit-level policy test; it does not replace a Durable Object SQLite integration test or a Preview runtime exercise.
