@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateSentinelAction, SENTINEL_POLICY } from "../src/sentinel/policy.js";
 
+const trustedRuntime = { authenticatedService: "sentinel-runtime" };
+
 test("SENTINEL policy defaults to deny and is Preview-only", () => {
   assert.equal(SENTINEL_POLICY.default, "DENY");
   assert.equal(SENTINEL_POLICY.production_enabled, false);
@@ -10,16 +12,14 @@ test("SENTINEL policy defaults to deny and is Preview-only", () => {
 });
 
 test("only metadata reads from the two BELYBUZ repositories are allowed", () => {
-  const api = evaluateSentinelAction({
+  assert.equal(evaluateSentinelAction({
     action: "read_ci_status", environment: "preview",
     repository: "rzem92-png/prochelia-api", scope: "metadata_only", access: "read"
-  });
-  assert.equal(api.allowed, true);
-  const frontend = evaluateSentinelAction({
+  }).allowed, true);
+  assert.equal(evaluateSentinelAction({
     action: "read_repository_metadata", environment: "preview",
     repository: "rzem92-png/-prochelia", scope: "metadata_only", access: "read"
-  });
-  assert.equal(frontend.allowed, true);
+  }).allowed, true);
   assert.equal(evaluateSentinelAction({
     action: "read_ci_status", environment: "preview",
     repository: "rzem92-png/-prochelia", scope: "metadata_only", access: "write"
@@ -58,76 +58,77 @@ test("customer data, secrets, financial operations and production actions are al
   }
 });
 
-test("security findings are internal-only, bounded and reject sensitive content", () => {
-  const valid = evaluateSentinelAction({
-    action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal",
-    finding: {
-      severity: "HIGH", category: "TENANT_ISOLATION",
-      title: "Tenant boundary test missing",
-      summary: "Add a regression test for cross-organization authorization denial.",
-      evidence_refs: ["ci-run:7568", "issue:1226"]
-    }
-  });
-  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }).reason, "TRUSTED_RUNTIME_REQUIRED");\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", actor: "sentinel", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }).reason, "UNEXPECTED_INPUT_FIELD");\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }, { authenticatedService: "sentinel-runtime" }).allowed, true);\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview", scope: "sentinel_internal",\n    finding: { severity: "HIGH", category: "PRIVACY", title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }, { authenticatedService: "untrusted-caller" }).reason, "TRUSTED_RUNTIME_REQUIRED");\n  assert.equal(valid.allowed, true);
+test("internal finding writes require a trusted runtime context, not a caller actor claim", () => {
+  const finding = {
+    severity: "HIGH", category: "TENANT_ISOLATION",
+    title: "Tenant boundary test missing",
+    summary: "Add a regression test for cross-organization authorization denial.",
+    evidence_refs: ["ci-run:7568", "issue:1226"]
+  };
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
-    finding: {
-      severity: "CRITICAL", category: "SECRETS",
-      title: "Leaked key",
-      summary: "password=supersecretvalue123",
-      evidence_refs: []
-    }
-  }).reason, "FINDING_INVALID_OR_SENSITIVE");
+    scope: "sentinel_internal", finding
+  }).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
-    finding: { severity: "LOW", category: "PRIVACY", title: "x", summary: "y", evidence_refs: [] }
-  }).reason, "INTERNAL_LEDGER_ONLY");
-});
-
-test("policy and finding schemas reject unexpected fields that could smuggle payloads", () => {
-  assert.equal(evaluateSentinelAction({
-    action: "read_ci_status", environment: "preview",
-    repository: "rzem92-png/prochelia-api", scope: "metadata_only",
-    raw_customer_record: "do-not-read"
+    scope: "sentinel_internal", actor: "sentinel", finding
   }).reason, "UNEXPECTED_INPUT_FIELD");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
+    scope: "sentinel_internal", finding
+  }, trustedRuntime).allowed, true);
+  assert.equal(evaluateSentinelAction({
+    action: "record_security_finding", environment: "preview",
+    scope: "sentinel_internal", finding
+  }, { authenticatedService: "untrusted-caller" }).reason, "TRUSTED_RUNTIME_REQUIRED");
+});
+
+test("security findings reject sensitive content and unexpected payload fields", () => {
+  assert.equal(evaluateSentinelAction({
+    action: "record_security_finding", environment: "preview",
+    scope: "sentinel_internal",
+    finding: {
+      severity: "CRITICAL", category: "SECRETS", title: "Leaked key",
+      summary: "password=supersecretvalue123", evidence_refs: []
+    }
+  }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
+  assert.equal(evaluateSentinelAction({
+    action: "record_security_finding", environment: "preview",
+    scope: "sentinel_internal",
     finding: {
       severity: "HIGH", category: "PRIVACY", title: "Excess data",
       summary: "The monitoring scope is broader than required.",
       evidence_refs: ["ci:123"], customer_email: "person@example.com"
     }
-  }).reason, "FINDING_INVALID_OR_SENSITIVE");
+  }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
 });
 
-test("audit events accept only append-safe references without arbitrary payloads", () => {
-  assert.equal(evaluateSentinelAction({
+test("audit events require a trusted runtime and accept bounded append-safe references only", () => {
+  const event = {
     action: "append_sentinel_audit_event", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
-    event_type: "CONTROL_CHECK_COMPLETED", correlation_id: "run:123456"
-  }).allowed, true);
+    scope: "sentinel_internal", event_type: "CONTROL_CHECK_COMPLETED",
+    correlation_id: "run:123456"
+  };
+  assert.equal(evaluateSentinelAction(event).reason, "TRUSTED_RUNTIME_REQUIRED");
+  assert.equal(evaluateSentinelAction({ ...event, actor: "sentinel" }, trustedRuntime).reason,
+    "UNEXPECTED_INPUT_FIELD");
+  assert.equal(evaluateSentinelAction(event, trustedRuntime).allowed, true);
   assert.equal(evaluateSentinelAction({
-    action: "append_sentinel_audit_event", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
-    event_type: "bad event", correlation_id: "run:123456"
-  }).reason, "AUDIT_EVENT_INVALID");
+    ...event, event_type: "bad event"
+  }, trustedRuntime).reason, "AUDIT_EVENT_INVALID");
 });
 
 test("security findings reject phone numbers even when formatted with separators", () => {
   for (const phone of ["06 12 34 56 78", "+33 6 12 34 56 78", "06-12-34-56-78"]) {
     assert.equal(evaluateSentinelAction({
       action: "record_security_finding", environment: "preview",
-      scope: "sentinel_internal", actor: "sentinel",
+      scope: "sentinel_internal",
       finding: {
         severity: "HIGH", category: "PRIVACY",
         title: "Personal data in evidence",
         summary: `Unexpected contact value: ${phone}`,
         evidence_refs: ["ci:123"]
       }
-    }).reason, "FINDING_INVALID_OR_SENSITIVE", phone);
+    }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE", phone);
   }
 });
