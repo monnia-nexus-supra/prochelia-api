@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { canTransitionForgeStatus } from "./state-machine.js";
 
 const TASK_ID = /^[a-f0-9]{64}$/;
 const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -196,6 +197,9 @@ export class ForgeRuntime extends DurableObject {
     queueIds[input.agent_id] = input.queue_id;
     const completeSet = ["engineering", "cyber", "auditor"].every((agent) => typeof queueIds[agent] === "string");
     const status = completeSet ? "QUEUED" : "QUEUING";
+    if (!canTransitionForgeStatus(row.status, status)) {
+      return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
+    }
     const now = new Date().toISOString();
     this.ctx.storage.sql.exec(
       "UPDATE forge_jobs SET queue_ids_json = ?, status = ?, updated_at = ? WHERE task_id = ? AND organization_id = ?",
@@ -216,6 +220,9 @@ export class ForgeRuntime extends DurableObject {
     }
     const row = this.#readRow(input.task_id, input.organization_id);
     if (!row) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
+    if (!canTransitionForgeStatus(row.status, input.status)) {
+      return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
+    }
     const queueIds = parseObject(row.queue_ids_json);
     const completeSet = ["engineering", "cyber", "auditor"].every((agent) => typeof queueIds[agent] === "string");
     let resultJson = null;
