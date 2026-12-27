@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { FORGE_GITHUB_APP_POLICY, validateForgeGitHubWrite, forgeGitHubReadRepository, forgeGitHubCreateBranch } from "../src/forge/github-app.js";
+import { FORGE_GITHUB_APP_POLICY, validateForgeGitHubWrite, forgeGitHubReadRepository, forgeGitHubCreateBranch, forgeGitHubPutFile } from "../src/forge/github-app.js";
 const repo = "rzem92-png/prochelia-api";
 const sha = "a".repeat(40);
 const branch = "forge/test-task";
@@ -67,4 +67,71 @@ test("GitHub App JWT accepts a PKCS1 RSA key and scopes the installation token",
   assert.deepEqual(request.repository_names, ["prochelia-api"]);
   assert.deepEqual(request.permissions, { contents: "write", pull_requests: "write", metadata: "read" });
   assert.equal(calls[1].init.headers.authorization, "Bearer ghs-test-installation-token");
+});
+
+test("GitHub file writer refuses a stale branch before creating any blob", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" }
+  });
+  const calls = [];
+  const env = {
+    FORGE_GITHUB_APP_ID: "123456",
+    FORGE_GITHUB_INSTALLATION_ID: "987654",
+    FORGE_GITHUB_PRIVATE_KEY: privateKey,
+    FORGE_GITHUB_FETCH: async (url, init) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes("/access_tokens")) {
+        return new Response(JSON.stringify({ token: "ghs-test-token", expires_at: "2026-12-27T23:00:00Z" }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ object: { sha: "b".repeat(40) } }), { status: 200 });
+    }
+  };
+  await assert.rejects(() => forgeGitHubPutFile(env, {
+    branch, path: "src/feature.js", content: "export const safe = true;",
+    message: "test stale write", expectedHeadSha: sha
+  }), /FORGE_GITHUB_STALE_HEAD/);
+  assert.equal(calls.filter(call => call.url.includes("/access_tokens")).length, 1);
+  assert.equal(calls.length, 2, "stale branch must be rejected before blob/tree/commit writes");
+});
+
+test("GitHub file writer uses a non-forced compare-and-swap ref update", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" }
+  });
+  const calls = [];
+  const commitSha = "c".repeat(40);
+  const env = {
+    FORGE_GITHUB_APP_ID: "123456",
+    FORGE_GITHUB_INSTALLATION_ID: "987654",
+    FORGE_GITHUB_PRIVATE_KEY: privateKey,
+    FORGE_GITHUB_FETCH: async (url, init) => {
+      const target = String(url);
+      calls.push({ url: target, init });
+      if (target.includes("/access_tokens")) {
+        return new Response(JSON.stringify({ token: "ghs-test-token", expires_at: "2026-12-27T23:00:00Z" }), { status: 201 });
+      }
+      if (target.endsWith("/git/ref/heads/" + branch)) {
+        return new Response(JSON.stringify({ object: { sha: init.method === "PATCH" ? commitSha : sha } }), { status: 200 });
+      }
+      if (target.endsWith("/git/commits/" + sha)) return new Response(JSON.stringify({ tree: { sha: "d".repeat(40) } }), { status: 200 });
+      if (target.endsWith("/git/blobs")) return new Response(JSON.stringify({ sha: "e".repeat(40) }), { status: 201 });
+      if (target.endsWith("/git/trees")) return new Response(JSON.stringify({ sha: "f".repeat(40) }), { status: 201 });
+      if (target.endsWith("/git/commits") && init.method === "POST") return new Response(JSON.stringify({ sha: commitSha }), { status: 201 });
+      throw new Error("Unexpected GitHub request: " + target);
+    }
+  };
+  const result = await forgeGitHubPutFile(env, {
+    branch, path: "src/feature.js", content: "export const safe = true;",
+    message: "test compare-and-swap", expectedHeadSha: sha
+  });
+  assert.equal(result.commit_sha, commitSha);
+  const update = calls.find(call => call.init.method === "PATCH" && call.url.endsWith("/git/ref/heads/" + branch));
+  assert.ok(update);
+  assert.equal(JSON.parse(update.init.body).force, false);
+  const commitCall = calls.find(call => call.url.endsWith("/git/commits") && call.init.method === "POST");
+  assert.deepEqual(JSON.parse(commitCall.init.body).parents, [sha]);
 });
