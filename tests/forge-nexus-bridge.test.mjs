@@ -239,6 +239,12 @@ test("method mismatches fail closed", async () => {
   assert.equal(response.status, 405);
 });
 
+test("production requests outside Forge routes continue through the API handler", async () => {
+  const env = makeEnv(async () => jsonResponse({ ok: true }));
+  env.APP_ENV = "production";
+  assert.equal(await handleForgeNexusBridge(request("/api/health"), env), null);
+});
+
 test("NEXUS bridge is unavailable outside Preview, before auth or service calls", async () => {
   let called = false;
   const env = makeEnv(async () => { called = true; return jsonResponse({ ok: true }); });
