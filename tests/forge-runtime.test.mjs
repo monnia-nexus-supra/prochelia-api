@@ -103,6 +103,36 @@ test("Durable Object enforces organization-scoped job reads", async () => {
     { ok: false, error: "FORGE_JOB_NOT_FOUND" });
 });
 
+test("separate organization Durable Objects cannot observe each other's jobs", async () => {
+  const tenantA = await makeRuntime();
+  const tenantB = await makeRuntime();
+  const objectiveHash = await digest(OBJECTIVE);
+  const input = org => ({
+    task_id: TASK, organization_id: org, objective: OBJECTIVE,
+    objective_hash: objectiveHash, domains: ["ENGINEERING", "SECURITY"], risk: "MEDIUM"
+  });
+  assert.equal((await tenantA.runtime.createJob(input("org-alpha"))).ok, true);
+  assert.equal((await tenantB.runtime.createJob(input("org-beta"))).ok, true);
+  assert.equal((await tenantA.runtime.getJob({ task_id: TASK, organization_id: "org-alpha" })).ok, true);
+  assert.equal((await tenantA.runtime.getJob({ task_id: TASK, organization_id: "org-beta" })).ok, false);
+  assert.equal((await tenantB.runtime.getJob({ task_id: TASK, organization_id: "org-beta" })).ok, true);
+  assert.equal((await tenantB.runtime.getJob({ task_id: TASK, organization_id: "org-alpha" })).ok, false);
+});
+
+test("concurrent identical job submissions are idempotent and do not duplicate the audit create event", async () => {
+  const { runtime, database } = await makeRuntime();
+  const objectiveHash = await digest(OBJECTIVE);
+  const input = {
+    task_id: TASK, organization_id: ORG, objective: OBJECTIVE,
+    objective_hash: objectiveHash, domains: ["ENGINEERING", "SECURITY"], risk: "MEDIUM"
+  };
+  const results = await Promise.all([runtime.createJob(input), runtime.createJob(input)]);
+  assert.equal(results.every(result => result.ok), true);
+  assert.equal(results.filter(result => result.duplicate).length, 1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM forge_jobs").get().count, 1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM forge_audit_events WHERE event_type = 'JOB_CREATED'").get().count, 1);
+});
+
 test("Durable Object enforces specialist queue idempotency and rejects conflicting IDs", async () => {
   const { runtime } = await makeRuntime();
   const hash = await digest(OBJECTIVE);
