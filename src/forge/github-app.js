@@ -37,7 +37,7 @@ function pemToPkcs8(pem) {
   const raw = Uint8Array.from(atob(match[2].replace(/\s/g, "")), c => c.charCodeAt(0));
   if (!match[1]) return raw; // PKCS#8 PRIVATE KEY
   // Wrap the GitHub-generated PKCS#1 RSA key in a PKCS#8 PrivateKeyInfo.
-  const prefix = Uint8Array.from([0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00,0x04]);
+  const prefix = Uint8Array.from([0x02,0x01,0x00,0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00,0x04]);
   const body = new Uint8Array(prefix.length + encodeLength(raw.length).length + raw.length);
   const len = encodeLength(raw.length);
   body.set(prefix, 0); body.set(len, prefix.length); body.set(raw, prefix.length + len.length);
