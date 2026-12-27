@@ -10,7 +10,7 @@ const API_REPOSITORY = "rzem92-png/prochelia-api";
 const INSTALLATION_REPOSITORY = "prochelia-api";
 const BRANCH_PATTERN = /^forge\/[a-z0-9][a-z0-9_-]{0,79}$/;
 const SHA_PATTERN = /^[a-f0-9]{40}$/;
-const FORBIDDEN_PATH = /(^|\/)(?:\.github\/workflows|\.dev\.vars|\.env(?:\.|$)|wrangler(?:\.|$)|migrations?\/|secrets?\/|credentials?\/|auth(?:entication)?\/|payments?\/|finance\/|identity\/)/i;
+const FORBIDDEN_PATH = /(^|\/)(?:\.github(?:\/|$)|\.dev\.vars|\.env(?:\.|$)|wrangler(?:\.|$)|migrations?\/|secrets?\/|credentials?\/|auth(?:entication)?(?:\.|\/|$)|sessions?(?:\.|\/|$)|payments?(?:\.|\/|$)|billing(?:\.|\/|$)|payouts?(?:\.|\/|$)|settlements?(?:\.|\/|$)|stripe(?:\.|\/|$)|finance(?:\.|\/|$)|identity(?:\.|\/|$)|permissions?(?:\.|\/|$))/i;
 const FORBIDDEN_FILE = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
 const APP_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", metadata: "read" });
 
@@ -181,7 +181,7 @@ export async function forgeGitHubPutFile(env, { branch, path, content: fileConte
     throw new Error("FORGE_GITHUB_CONTENT_INVALID");
   }
   // Git Data API plus a non-forced ref update rejects a stale concurrent writer.
-  const refPath = "/repos/" + API_REPOSITORY + "/git/ref/heads/" + encodeURIComponent(branch);
+  const refPath = "/repos/" + API_REPOSITORY + "/git/ref/heads/" + branch;
   const ref = await githubRequest(env, refPath);
   if (ref?.object?.sha !== expectedHeadSha) throw new Error("FORGE_GITHUB_STALE_HEAD");
   const parent = await githubRequest(env, "/repos/" + API_REPOSITORY + "/git/commits/" + expectedHeadSha);
