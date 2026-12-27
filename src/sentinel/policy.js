@@ -56,6 +56,12 @@ export function evaluateSentinelAction(input) {
   if (!READ_ACTIONS.has(input.action) && !INTERNAL_ACTIONS.has(input.action)) {
     return deny("ACTION_NOT_ALLOWLISTED");
   }
+  const allowedFields = READ_ACTIONS.has(input.action)
+    ? new Set(["action", "environment", "scope", "repository", "access", "worker", "raw_logs", "customer_payloads"])
+    : input.action === "record_security_finding"
+      ? new Set(["action", "environment", "scope", "actor", "finding"])
+      : new Set(["action", "environment", "scope", "actor", "event_type", "correlation_id"]);
+  if (Object.keys(input).some(key => !allowedFields.has(key))) return deny("UNEXPECTED_INPUT_FIELD");
 
   if (READ_ACTIONS.has(input.action)) {
     if (input.scope !== "metadata_only") return deny("METADATA_SCOPE_REQUIRED");
@@ -85,7 +91,9 @@ export function evaluateSentinelAction(input) {
   }
   if (input.action === "record_security_finding") {
     const finding = input.finding;
+    const findingFields = new Set(["severity", "category", "title", "summary", "evidence_refs"]);
     if (!finding || typeof finding !== "object" || Array.isArray(finding) ||
+        Object.keys(finding).some(key => !findingFields.has(key)) ||
         !SEVERITIES.has(finding.severity) || !CATEGORIES.has(finding.category) ||
         !safeText(finding.title, 160) || !safeText(finding.summary, 1000) ||
         !Array.isArray(finding.evidence_refs) || finding.evidence_refs.length > 20 ||
