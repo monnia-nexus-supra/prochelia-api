@@ -158,9 +158,10 @@ async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, a
 }
 
 /**
- * Preview-only bridge to NEXUS SUPRA. NEXUS independently validates the
- * session, active organization and OWNER membership. Only the session cookie
- * and selected organization header are forwarded; cookies are never persisted.
+ * Preview-only bridge to NEXUS SUPRA. The API entrypoint supplies a
+ * verified canonical session and active OWNER membership before any runtime
+ * access. Only the session cookie and selected organization header are
+ * forwarded to NEXUS; cookies are never persisted in FORGE state.
  */
 export async function handleForgeNexusBridge(request, env, authorize) {
   const url = new URL(request.url);
