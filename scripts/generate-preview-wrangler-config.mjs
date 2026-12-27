@@ -16,7 +16,7 @@ if (!production.d1_databases?.some((db) => db.binding === "DB" && db.database_id
 
 const preview = {
   name: "prochelia-api-preview",
-  main: "src/index.js",
+  main: "src/forge-preview-entry.js",
   compatibility_date: "2026-09-25",
   workers_dev: true,
   vars: {
