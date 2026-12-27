@@ -155,3 +155,14 @@ The Durable Object enforces this state graph at the storage boundary; the bridge
 Same-state writes are idempotent. `FAILED`, `BLOCKED` and `ADVISORY_READY` are terminal for ordinary bridge/runtime updates. A future retry workflow must be a distinct, explicitly authorized operation with its own audit event and tests; no implicit terminal-state reopening is allowed.
 
 Both `setStatus()` and `recordQueueItem()` validate transitions before writing. The V7 regression suite covers every source/target pair, terminal-state reopening attempts, and malformed/unknown states through the pure state-machine contract. This is a unit-level policy test; it does not replace a Durable Object SQLite integration test or a Preview runtime exercise.
+
+
+## Advisory result integrity hardening
+
+- `src/forge/advisory-integrity.js` recomputes SHA-256 over the exact serialized advisory result at the Durable Object storage boundary; a caller-supplied digest mismatch is rejected.
+- The serialized result is size-bounded before persistence.
+- Once a job reaches `ADVISORY_READY`, an exact replay of the same serialized result and digest is idempotent; any changed result, changed digest or non-advisory status update is rejected.
+- Non-`ADVISORY_READY` status updates cannot supply or overwrite result payload/hash fields.
+- `tests/forge-advisory-integrity.test.mjs` covers exact digest verification, digest mismatch, malformed/oversized results and terminal-result immutability. It is included in the V7 regression workflow.
+- Exact-head CI for `bfbbf555b07581fdda66968132754c8a883391fd`: V7 Security #52182914385 SUCCESS; Worker Build #52182914372 SUCCESS (dry-run only); Migration SQL #52182914375 SUCCESS.
+- These tests validate the helper and build contracts; they do not replace a real Durable Object SQLite integration test, independent review, Preview deployment approval or runtime acceptance test.
