@@ -52,7 +52,7 @@ async function digest(value) {
 const ORG = "org-alpha";
 const TASK = "a".repeat(64);
 const OBJECTIVE = "Auditer la sécurité et la robustesse du runtime FORGE.";
-const QUEUE = agent => `nexus-special-${agent.repeat(64)}`;
+const QUEUE = agent => `nexus-specialist-${agent.repeat(64)}`;
 
 async function createReadyJob(runtime, taskId = TASK, org = ORG) {
   const objectiveHash = await digest(OBJECTIVE);
