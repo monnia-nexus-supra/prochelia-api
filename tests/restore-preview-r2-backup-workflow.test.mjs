@@ -74,3 +74,19 @@ test("Local SQLite restore checks stop immediately on the first SQL error", () =
   assert.ok(workflow.includes('sqlite3 -bail "$RUNNER_TEMP/prochelia-restore/local-check.sqlite"'));
   assert.ok(workflow.includes('| sqlite3 -bail "$RUNNER_TEMP/prochelia-restore/prepared-check.sqlite"'));
 });
+
+test("Restore runner exposes no credentials before preflight and scopes secrets to required steps", () => {
+  const job = workflow.split("  restore-isolated:")[1].split("    steps:")[0];
+  assert.ok(!job.includes("${{ secrets."));
+  assert.ok(workflow.includes('test "$CONFIRM_RESTORE" = "RESTORE_PREVIEW_R2_TO_ISOLATED_TEST_ONLY"'));
+  assert.ok(workflow.includes("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"));
+  assert.ok(workflow.includes("AWS_ACCESS_KEY_ID: ${{ secrets.R2_EU_ACCESS_KEY_ID }}"));
+  assert.ok(workflow.includes("BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}"));
+});
+
+test("Restore pins exact Wrangler and AWS CLI package versions instead of floating latest", () => {
+  assert.ok(workflow.includes("wrangler@4.177.0"));
+  assert.ok(workflow.includes("'awscli==1.46.3'"));
+  assert.ok(!workflow.includes("wrangler@4 "));
+  assert.ok(!workflow.includes("pip install --user --break-system-packages awscli"));
+});
