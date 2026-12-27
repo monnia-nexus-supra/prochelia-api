@@ -351,7 +351,8 @@ test("transient first specialist enqueue failure remains retryable with the same
   const retryBody = await retry.json();
   assert.equal(retry.status, 202);
   assert.equal(retryBody.ok, true);
-  assert.equal(retryBody.status, "QUEUED");
+  // Primary specialists are queued; the independent AUDITOR gate has not run yet.
+  assert.equal(retryBody.status, "QUEUING");
   assert.deepEqual(Object.keys([...runtime.jobs.values()][0].queue_ids).sort(), ["cyber", "engineering"]);
   assert.equal(calls, 3);
 });
