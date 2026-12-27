@@ -1,6 +1,8 @@
 const QUEUE_PATH = "/api/forge/nexus/queue";
 const JOB_PATH = /^\/api\/forge\/nexus\/jobs\/([a-f0-9]{64})$/;
-const TASK_AGENTS = Object.freeze(["engineering", "cyber", "auditor"]);
+const PRIMARY_AGENTS = Object.freeze(["engineering", "cyber"]);
+const AUDITOR_AGENT = "auditor";
+const TASK_AGENTS = Object.freeze([...PRIMARY_AGENTS, AUDITOR_AGENT]);
 const TASK_DOMAINS = Object.freeze(["ENGINEERING", "SECURITY"]);
 const MAX_BODY_BYTES = 2048;
 
@@ -106,6 +108,43 @@ function runtimeFor(env, organizationId) {
   return env.FORGE_RUNTIME.getByName(`org-${organizationId}`);
 }
 
+async function enqueueNexusSpecialist(env, organizationId, cookie, taskId, objective, agentId) {
+  let response;
+  let body;
+  try {
+    response = await nexusRequest(env, organizationId, cookie, "/team/collaborate/queue", "POST", {
+      task_id: taskId,
+      objective,
+      domains: [...TASK_DOMAINS],
+      risk: "MEDIUM",
+      agent_id: agentId
+    });
+    body = await readNexusJson(response);
+  } catch { body = null; }
+  if (!response?.ok || !body?.ok || typeof body.queue_id !== "string" ||
+      !/^nexus-specialist-[a-f0-9]{64}$/.test(body.queue_id)) {
+    return {
+      ok: false,
+      retryable: response?.status >= 500 || response?.status === 429,
+      status: response?.status || 503
+    };
+  }
+  return { ok: true, queue_id: body.queue_id, duplicate: Boolean(body.duplicate) };
+}
+
+async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, agentId) {
+  if (!queueId) return { agent_id: agentId, status: "NOT_QUEUED", report_available: false };
+  let response;
+  let body;
+  try {
+    response = await nexusRequest(env, organizationId, cookie,
+      `/team/collaborate/queue/${encodeURIComponent(queueId)}`, "GET");
+    body = await readNexusJson(response);
+  } catch { body = null; }
+  if (!response?.ok || !body?.ok) return null;
+  return { agent_id: agentId, status: body.status, report_available: Boolean(body.report) };
+}
+
 /**
  * Preview-only bridge to NEXUS SUPRA. NEXUS independently validates the
  * session, active organization and OWNER membership. Only the session cookie
@@ -117,7 +156,6 @@ export async function handleForgeNexusBridge(request, env) {
   const jobMatch = url.pathname.match(JOB_PATH);
   if (!isQueue && !jobMatch) return null;
   if (request.method === "OPTIONS") return null;
-
   if (request.method !== (isQueue ? "POST" : "GET")) {
     return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, request, env);
   }
@@ -152,12 +190,9 @@ export async function handleForgeNexusBridge(request, env) {
     const taskId = await sha256Hex(`${organizationId}:${payload.idempotency_key}`);
     const objectiveHash = await sha256Hex(payload.objective);
     const created = await runtime.createJob({
-      task_id: taskId,
-      organization_id: organizationId,
-      objective: payload.objective,
-      objective_hash: objectiveHash,
-      domains: [...TASK_DOMAINS],
-      risk: "MEDIUM"
+      task_id: taskId, organization_id: organizationId,
+      objective: payload.objective, objective_hash: objectiveHash,
+      domains: [...TASK_DOMAINS], risk: "MEDIUM"
     });
     if (!created?.ok) {
       const status = created?.error === "FORGE_IDEMPOTENCY_CONFLICT" ? 409 : 503;
@@ -166,47 +201,36 @@ export async function handleForgeNexusBridge(request, env) {
     if (created.job?.status === "ADVISORY_READY") {
       return jsonResponse({
         ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
-        status: "ADVISORY_READY", result: created.job.result,
-        execution_enabled: false
+        status: "ADVISORY_READY", result: created.job.result, execution_enabled: false
       }, 200, request, env);
     }
 
     const queueIds = created.job?.queue_ids || {};
     const queued = [];
-    for (const agentId of TASK_AGENTS) {
+    // Queue the two primary specialists first. NEXUS requires their reports
+    // before its independent auditor is allowed to run.
+    for (const agentId of PRIMARY_AGENTS) {
       if (queueIds[agentId]) {
-        queued.push({ agent_id: agentId, queue_id: queueIds[agentId], duplicate: true });
+        queued.push({ agent_id: agentId, queued: true, duplicate: true });
         continue;
       }
-      let response;
-      let body;
-      try {
-        response = await nexusRequest(env, organizationId, cookie, "/team/collaborate/queue", "POST", {
-          task_id: taskId,
-          objective: payload.objective,
-          domains: [...TASK_DOMAINS],
-          risk: "MEDIUM",
-          agent_id: agentId
-        });
-        body = await readNexusJson(response);
-      } catch { body = null; }
-      if (!response?.ok || !body?.ok || typeof body.queue_id !== "string" ||
-          !/^nexus-specialist-[a-f0-9]{64}$/.test(body.queue_id)) {
-        const partial = queued.length > 0;
+      const result = await enqueueNexusSpecialist(
+        env, organizationId, cookie, taskId, payload.objective, agentId
+      );
+      if (!result.ok) {
         await runtime.setStatus({
           task_id: taskId, organization_id: organizationId,
-          status: partial ? "PARTIAL" : "FAILED",
+          status: queued.length ? "PARTIAL" : "FAILED",
           error_code: "NEXUS_SPECIALIST_ENQUEUE_FAILED"
         });
         return jsonResponse({
           ok: false, error: "NEXUS_SPECIALIST_ENQUEUE_FAILED", task_id: taskId,
-          queued_agents: queued.map((item) => item.agent_id),
-          retryable: response?.status >= 500 || response?.status === 429
-        }, response?.status >= 500 || response?.status === 429 ? 503 : 502, request, env);
+          queued_agents: queued.map((item) => item.agent_id), retryable: result.retryable
+        }, result.retryable ? 503 : 502, request, env);
       }
       const recorded = await runtime.recordQueueItem({
         task_id: taskId, organization_id: organizationId,
-        agent_id: agentId, queue_id: body.queue_id
+        agent_id: agentId, queue_id: result.queue_id
       });
       if (!recorded?.ok) {
         await runtime.setStatus({
@@ -215,17 +239,15 @@ export async function handleForgeNexusBridge(request, env) {
         });
         return jsonResponse({ ok: false, error: "FORGE_QUEUE_LEDGER_WRITE_FAILED", task_id: taskId }, 503, request, env);
       }
-      queued.push({ agent_id: agentId, queue_id: body.queue_id, duplicate: Boolean(body.duplicate) });
+      queued.push({ agent_id: agentId, queued: true, duplicate: result.duplicate });
     }
 
     const job = await runtime.getJob({ task_id: taskId, organization_id: organizationId });
     return jsonResponse({
       ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
-      status: job.job.status,
-      specialists: queued.map(({ agent_id, duplicate }) => ({ agent_id, queued: true, duplicate })),
-      independent_audit_required: true,
-      execution_enabled: false,
-      note: "NEXUS SUPRA coordonne ENGINEERING, CYBER et AUDITOR. Aucun outil d'écriture ni aucune action de production n'est autorisé."
+      status: job.job.status, specialists: queued,
+      independent_audit_required: true, execution_enabled: false,
+      note: "NEXUS SUPRA lance ENGINEERING et CYBER. AUDITOR sera déclenché uniquement après réception de leurs deux rapports."
     }, 202, request, env);
   }
 
@@ -236,33 +258,78 @@ export async function handleForgeNexusBridge(request, env) {
   if (job.status === "ADVISORY_READY") {
     return jsonResponse({
       ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
-      status: job.status, result: job.result, result_hash: job.result_hash,
-      execution_enabled: false
+      status: job.status, result: job.result, result_hash: job.result_hash, execution_enabled: false
     }, 200, request, env);
   }
 
-  const statuses = [];
-  for (const agentId of TASK_AGENTS) {
-    const queueId = job.queue_ids?.[agentId];
-    if (!queueId) {
-      statuses.push({ agent_id: agentId, status: "NOT_QUEUED", report_available: false });
-      continue;
-    }
-    let response;
-    let body;
-    try {
-      response = await nexusRequest(env, organizationId, cookie,
-        `/team/collaborate/queue/${encodeURIComponent(queueId)}`, "GET");
-      body = await readNexusJson(response);
-    } catch { body = null; }
-    if (!response?.ok || !body?.ok) {
-      return jsonResponse({ ok: false, error: "NEXUS_STATUS_UNAVAILABLE", task_id: taskId }, 503, request, env);
-    }
-    statuses.push({ agent_id: agentId, status: body.status, report_available: Boolean(body.report) });
+  const queueIds = job.queue_ids || {};
+  const primaryStatuses = [];
+  for (const agentId of PRIMARY_AGENTS) {
+    const status = await readNexusSpecialistStatus(env, organizationId, cookie, queueIds[agentId], agentId);
+    if (!status) return jsonResponse({ ok: false, error: "NEXUS_STATUS_UNAVAILABLE", task_id: taskId }, 503, request, env);
+    primaryStatuses.push(status);
   }
 
-  const complete = statuses.length === TASK_AGENTS.length &&
-    statuses.every((item) => item.status === "SUCCEEDED" && item.report_available);
+  const primaryComplete = primaryStatuses.every((item) =>
+    item.status === "SUCCEEDED" && item.report_available
+  );
+  if (!primaryComplete) {
+    const blocked = primaryStatuses.some((item) =>
+      ["FAILED", "REQUIRES_REVIEW", "NOT_QUEUED"].includes(item.status)
+    );
+    const running = primaryStatuses.some((item) => ["RUNNING", "RETRYING"].includes(item.status));
+    const nextStatus = blocked ? "PARTIAL" : running ? "RUNNING" : "QUEUED";
+    const updated = await runtime.setStatus({
+      task_id: taskId, organization_id: organizationId,
+      status: nextStatus, error_code: blocked ? "NEXUS_PRIMARY_SPECIALIST_BLOCKED" : null
+    });
+    if (!updated?.ok) return jsonResponse({ ok: false, error: "FORGE_RUNTIME_STATUS_WRITE_FAILED" }, 503, request, env);
+    return jsonResponse({
+      ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+      status: nextStatus, specialists: primaryStatuses, execution_enabled: false
+    }, 202, request, env);
+  }
+
+  if (!queueIds[AUDITOR_AGENT]) {
+    const auditor = await enqueueNexusSpecialist(
+      env, organizationId, cookie, taskId, job.objective, AUDITOR_AGENT
+    );
+    if (!auditor.ok) {
+      await runtime.setStatus({
+        task_id: taskId, organization_id: organizationId,
+        status: "PARTIAL", error_code: "NEXUS_AUDITOR_ENQUEUE_FAILED"
+      });
+      return jsonResponse({
+        ok: false, error: "NEXUS_AUDITOR_ENQUEUE_FAILED", task_id: taskId,
+        specialists: primaryStatuses, retryable: auditor.retryable
+      }, auditor.retryable ? 503 : 502, request, env);
+    }
+    const recorded = await runtime.recordQueueItem({
+      task_id: taskId, organization_id: organizationId,
+      agent_id: AUDITOR_AGENT, queue_id: auditor.queue_id
+    });
+    if (!recorded?.ok) {
+      await runtime.setStatus({
+        task_id: taskId, organization_id: organizationId,
+        status: "PARTIAL", error_code: "FORGE_AUDITOR_LEDGER_WRITE_FAILED"
+      });
+      return jsonResponse({ ok: false, error: "FORGE_AUDITOR_LEDGER_WRITE_FAILED", task_id: taskId }, 503, request, env);
+    }
+    return jsonResponse({
+      ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+      status: "QUEUED",
+      specialists: [...primaryStatuses, { agent_id: AUDITOR_AGENT, status: "QUEUED", report_available: false }],
+      independent_audit_required: true, execution_enabled: false
+    }, 202, request, env);
+  }
+
+  const auditorStatus = await readNexusSpecialistStatus(
+    env, organizationId, cookie, queueIds[AUDITOR_AGENT], AUDITOR_AGENT
+  );
+  if (!auditorStatus) return jsonResponse({ ok: false, error: "NEXUS_AUDITOR_STATUS_UNAVAILABLE", task_id: taskId }, 503, request, env);
+  const statuses = [...primaryStatuses, auditorStatus];
+  const complete = auditorStatus.status === "SUCCEEDED" && auditorStatus.report_available;
+
   if (complete) {
     let response;
     let result;
@@ -296,13 +363,12 @@ export async function handleForgeNexusBridge(request, env) {
     }, 200, request, env);
   }
 
-  const blocked = statuses.some((item) => ["FAILED", "REQUIRES_REVIEW", "NOT_QUEUED"].includes(item.status));
-  const running = statuses.some((item) => ["RUNNING", "RETRYING"].includes(item.status));
-  const nextStatus = blocked ? "PARTIAL" : running ? "RUNNING" : "QUEUED";
+  const blocked = ["FAILED", "REQUIRES_REVIEW"].includes(auditorStatus.status);
+  const running = ["RUNNING", "RETRYING"].includes(auditorStatus.status);
+  const nextStatus = blocked ? "BLOCKED" : running ? "RUNNING" : "QUEUED";
   const updated = await runtime.setStatus({
     task_id: taskId, organization_id: organizationId,
-    status: nextStatus,
-    error_code: blocked ? "NEXUS_SPECIALIST_REQUIRES_REVIEW" : null
+    status: nextStatus, error_code: blocked ? "NEXUS_AUDITOR_BLOCKED" : null
   });
   if (!updated?.ok) return jsonResponse({ ok: false, error: "FORGE_RUNTIME_STATUS_WRITE_FAILED" }, 503, request, env);
   return jsonResponse({
