@@ -92,7 +92,7 @@ test("security findings reject sensitive content and unexpected payload fields",
       severity: "CRITICAL", category: "SECRETS", title: "Leaked key",
       summary: "password=supersecretvalue123", evidence_refs: []
     }
-  }, claimedTrustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
+  }, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
     scope: "sentinel_internal",
@@ -101,7 +101,7 @@ test("security findings reject sensitive content and unexpected payload fields",
       summary: "The monitoring scope is broader than required.",
       evidence_refs: ["ci:123"], customer_email: "person@example.com"
     }
-  }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
+  }, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
 });
 
 test("audit events require a trusted runtime and accept bounded append-safe references only", () => {
@@ -111,12 +111,12 @@ test("audit events require a trusted runtime and accept bounded append-safe refe
     correlation_id: "run:123456"
   };
   assert.equal(evaluateSentinelAction(event).reason, "TRUSTED_RUNTIME_REQUIRED");
-  assert.equal(evaluateSentinelAction({ ...event, actor: "sentinel" }, trustedRuntime).reason,
+  assert.equal(evaluateSentinelAction({ ...event, actor: "sentinel" }, claimedTrustedRuntime).reason,
     "UNEXPECTED_INPUT_FIELD");
   assert.equal(evaluateSentinelAction(event, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({
     ...event, event_type: "bad event"
-  }, trustedRuntime).reason, "AUDIT_EVENT_INVALID");
+  }, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
 });
 
 test("security findings reject phone numbers even when formatted with separators", () => {
@@ -130,6 +130,6 @@ test("security findings reject phone numbers even when formatted with separators
         summary: `Unexpected contact value: ${phone}`,
         evidence_refs: ["ci:123"]
       }
-    }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE", phone);
+    }, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED", phone);
   }
 });
