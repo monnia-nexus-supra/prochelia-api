@@ -31,9 +31,7 @@ function isAllowedOrigin(origin, env) {
       const suffix = rule.slice("https://*".length);
       return parsed.protocol === "https:" && parsed.origin === origin &&
         parsed.hostname.endsWith(suffix) && parsed.hostname.length > suffix.length;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   });
 }
 
@@ -80,8 +78,7 @@ async function readJsonLimited(request) {
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    return { ok: true, payload };
+    return { ok: true, payload: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
   } catch {
     return { ok: false, status: 400, error: "INVALID_JSON" };
   }
@@ -101,9 +98,7 @@ async function readNexusJson(response) {
   try {
     const body = await response.json();
     return body && typeof body === "object" && !Array.isArray(body) ? body : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 function runtimeFor(env, organizationId) {
@@ -113,9 +108,8 @@ function runtimeFor(env, organizationId) {
 
 /**
  * Preview-only bridge to NEXUS SUPRA. NEXUS independently validates the
- * session, active organization and OWNER membership; this bridge forwards
- * only the session cookie and selected organization header. No cookie is
- * persisted in the FORGE Durable Object.
+ * session, active organization and OWNER membership. Only the session cookie
+ * and selected organization header are forwarded; cookies are never persisted.
  */
 export async function handleForgeNexusBridge(request, env) {
   const url = new URL(request.url);
@@ -126,27 +120,21 @@ export async function handleForgeNexusBridge(request, env) {
   if (request.method !== (isQueue ? "POST" : "GET")) {
     return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, request, env);
   }
-
   const origin = request.headers.get("origin");
   if (origin && !isAllowedOrigin(origin, env)) {
     return jsonResponse({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403, request, env);
   }
-
   const cookie = sessionCookie(request);
   if (!cookie) return jsonResponse({ ok: false, error: "UNAUTHENTICATED" }, 401, request, env);
-
   const organizationId = String(request.headers.get("x-organization-id") || "").trim();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(organizationId)) {
     return jsonResponse({ ok: false, error: "ACTIVE_ORGANIZATION_REQUIRED" }, 400, request, env);
   }
-
   if (!env?.NEXUS_SUPRA || typeof env.NEXUS_SUPRA.fetch !== "function") {
     return jsonResponse({ ok: false, error: "NEXUS_PREVIEW_BRIDGE_UNAVAILABLE" }, 503, request, env);
   }
   const runtime = runtimeFor(env, organizationId);
-  if (!runtime) {
-    return jsonResponse({ ok: false, error: "FORGE_RUNTIME_UNAVAILABLE" }, 503, request, env);
-  }
+  if (!runtime) return jsonResponse({ ok: false, error: "FORGE_RUNTIME_UNAVAILABLE" }, 503, request, env);
 
   if (isQueue) {
     const parsed = await readJsonLimited(request);
@@ -174,6 +162,13 @@ export async function handleForgeNexusBridge(request, env) {
       const status = created?.error === "FORGE_IDEMPOTENCY_CONFLICT" ? 409 : 503;
       return jsonResponse({ ok: false, error: created?.error || "FORGE_RUNTIME_WRITE_FAILED" }, status, request, env);
     }
+    if (created.job?.status === "ADVISORY_READY") {
+      return jsonResponse({
+        ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+        status: "ADVISORY_READY", result: created.job.result,
+        execution_enabled: false
+      }, 200, request, env);
+    }
 
     const queueIds = created.job?.queue_ids || {};
     const queued = [];
@@ -185,47 +180,37 @@ export async function handleForgeNexusBridge(request, env) {
       let response;
       let body;
       try {
-        response = await nexusRequest(env, organizationId, cookie,
-          "/team/collaborate/queue", "POST", {
-            task_id: taskId,
-            objective: payload.objective,
-            domains: [...TASK_DOMAINS],
-            risk: "MEDIUM",
-            agent_id: agentId
-          });
+        response = await nexusRequest(env, organizationId, cookie, "/team/collaborate/queue", "POST", {
+          task_id: taskId,
+          objective: payload.objective,
+          domains: [...TASK_DOMAINS],
+          risk: "MEDIUM",
+          agent_id: agentId
+        });
         body = await readNexusJson(response);
-      } catch {
-        body = null;
-      }
+      } catch { body = null; }
       if (!response?.ok || !body?.ok || typeof body.queue_id !== "string" ||
           !/^nexus-specialist-[a-f0-9]{64}$/.test(body.queue_id)) {
         const partial = queued.length > 0;
         await runtime.setStatus({
-          task_id: taskId,
-          organization_id: organizationId,
+          task_id: taskId, organization_id: organizationId,
           status: partial ? "PARTIAL" : "FAILED",
           error_code: "NEXUS_SPECIALIST_ENQUEUE_FAILED"
         });
         return jsonResponse({
-          ok: false,
-          error: "NEXUS_SPECIALIST_ENQUEUE_FAILED",
-          task_id: taskId,
+          ok: false, error: "NEXUS_SPECIALIST_ENQUEUE_FAILED", task_id: taskId,
           queued_agents: queued.map((item) => item.agent_id),
           retryable: response?.status >= 500 || response?.status === 429
         }, response?.status >= 500 || response?.status === 429 ? 503 : 502, request, env);
       }
       const recorded = await runtime.recordQueueItem({
-        task_id: taskId,
-        organization_id: organizationId,
-        agent_id: agentId,
-        queue_id: body.queue_id
+        task_id: taskId, organization_id: organizationId,
+        agent_id: agentId, queue_id: body.queue_id
       });
       if (!recorded?.ok) {
         await runtime.setStatus({
-          task_id: taskId,
-          organization_id: organizationId,
-          status: "PARTIAL",
-          error_code: "FORGE_QUEUE_LEDGER_WRITE_FAILED"
+          task_id: taskId, organization_id: organizationId,
+          status: "PARTIAL", error_code: "FORGE_QUEUE_LEDGER_WRITE_FAILED"
         });
         return jsonResponse({ ok: false, error: "FORGE_QUEUE_LEDGER_WRITE_FAILED", task_id: taskId }, 503, request, env);
       }
@@ -234,9 +219,7 @@ export async function handleForgeNexusBridge(request, env) {
 
     const job = await runtime.getJob({ task_id: taskId, organization_id: organizationId });
     return jsonResponse({
-      ok: true,
-      mode: "NEXUS_GOVERNED_ADVISORY",
-      task_id: taskId,
+      ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
       status: job.job.status,
       specialists: queued.map(({ agent_id, duplicate }) => ({ agent_id, queued: true, duplicate })),
       independent_audit_required: true,
@@ -246,23 +229,22 @@ export async function handleForgeNexusBridge(request, env) {
   }
 
   const taskId = jobMatch[1];
-  const found = await runtime.getJobForReconciliation({
-    task_id: taskId,
-    organization_id: organizationId
-  });
+  const found = await runtime.getJobForReconciliation({ task_id: taskId, organization_id: organizationId });
   if (!found?.ok) return jsonResponse({ ok: false, error: found?.error || "FORGE_JOB_NOT_FOUND" }, 404, request, env);
   const job = found.job;
   if (job.status === "ADVISORY_READY") {
-    return jsonResponse({ ok: true, mode: "NEXUS_GOVERNED_ADVISORY", job: {
-      task_id: job.task_id, status: job.status, result_hash: job.result_hash
-    }, execution_enabled: false }, 200, request, env);
+    return jsonResponse({
+      ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+      status: job.status, result: job.result, result_hash: job.result_hash,
+      execution_enabled: false
+    }, 200, request, env);
   }
 
   const statuses = [];
   for (const agentId of TASK_AGENTS) {
     const queueId = job.queue_ids?.[agentId];
     if (!queueId) {
-      statuses.push({ agent_id: agentId, status: "NOT_QUEUED" });
+      statuses.push({ agent_id: agentId, status: "NOT_QUEUED", report_available: false });
       continue;
     }
     let response;
@@ -271,9 +253,7 @@ export async function handleForgeNexusBridge(request, env) {
       response = await nexusRequest(env, organizationId, cookie,
         `/team/collaborate/queue/${encodeURIComponent(queueId)}`, "GET");
       body = await readNexusJson(response);
-    } catch {
-      body = null;
-    }
+    } catch { body = null; }
     if (!response?.ok || !body?.ok) {
       return jsonResponse({ ok: false, error: "NEXUS_STATUS_UNAVAILABLE", task_id: taskId }, 503, request, env);
     }
@@ -286,47 +266,30 @@ export async function handleForgeNexusBridge(request, env) {
     let response;
     let result;
     try {
-      response = await nexusRequest(env, organizationId, cookie,
-        "/team/collaborate", "POST", {
-          task_id: taskId,
-          objective: job.objective,
-          domains: [...TASK_DOMAINS],
-          risk: "MEDIUM"
-        });
+      response = await nexusRequest(env, organizationId, cookie, "/team/collaborate", "POST", {
+        task_id: taskId, objective: job.objective, domains: [...TASK_DOMAINS], risk: "MEDIUM"
+      });
       result = await readNexusJson(response);
-    } catch {
-      result = null;
-    }
+    } catch { result = null; }
     if (!response?.ok || !result?.ok || !result.result) {
       await runtime.setStatus({
-        task_id: taskId,
-        organization_id: organizationId,
-        status: "BLOCKED",
-        error_code: "NEXUS_RECONCILIATION_BLOCKED"
+        task_id: taskId, organization_id: organizationId,
+        status: "BLOCKED", error_code: "NEXUS_RECONCILIATION_BLOCKED"
       });
       return jsonResponse({
-        ok: false,
-        error: result?.error || "NEXUS_RECONCILIATION_BLOCKED",
-        task_id: taskId,
-        specialists: statuses,
-        execution_enabled: false
+        ok: false, error: result?.error || "NEXUS_RECONCILIATION_BLOCKED",
+        task_id: taskId, specialists: statuses, execution_enabled: false
       }, 409, request, env);
     }
     const resultHash = await sha256Hex(JSON.stringify(result.result));
     const updated = await runtime.setStatus({
-      task_id: taskId,
-      organization_id: organizationId,
-      status: "ADVISORY_READY",
-      result_hash: resultHash
+      task_id: taskId, organization_id: organizationId,
+      status: "ADVISORY_READY", result_hash: resultHash, result: result.result
     });
     if (!updated?.ok) return jsonResponse({ ok: false, error: "FORGE_RUNTIME_STATUS_WRITE_FAILED" }, 503, request, env);
     return jsonResponse({
-      ok: true,
-      mode: "NEXUS_GOVERNED_ADVISORY",
-      task_id: taskId,
-      status: "ADVISORY_READY",
-      result: result.result,
-      specialists: statuses,
+      ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+      status: "ADVISORY_READY", result: result.result, specialists: statuses,
       execution_enabled: false,
       authority: { tools: false, writes: false, financial_execution: false, legal_commitments: false, production_actions: false }
     }, 200, request, env);
@@ -336,18 +299,13 @@ export async function handleForgeNexusBridge(request, env) {
   const running = statuses.some((item) => ["RUNNING", "RETRYING"].includes(item.status));
   const nextStatus = blocked ? "PARTIAL" : running ? "RUNNING" : "QUEUED";
   const updated = await runtime.setStatus({
-    task_id: taskId,
-    organization_id: organizationId,
+    task_id: taskId, organization_id: organizationId,
     status: nextStatus,
     error_code: blocked ? "NEXUS_SPECIALIST_REQUIRES_REVIEW" : null
   });
   if (!updated?.ok) return jsonResponse({ ok: false, error: "FORGE_RUNTIME_STATUS_WRITE_FAILED" }, 503, request, env);
   return jsonResponse({
-    ok: true,
-    mode: "NEXUS_GOVERNED_ADVISORY",
-    task_id: taskId,
-    status: nextStatus,
-    specialists: statuses,
-    execution_enabled: false
+    ok: true, mode: "NEXUS_GOVERNED_ADVISORY", task_id: taskId,
+    status: nextStatus, specialists: statuses, execution_enabled: false
   }, 202, request, env);
 }
