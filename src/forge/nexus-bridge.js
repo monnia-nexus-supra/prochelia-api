@@ -116,6 +116,7 @@ export async function handleForgeNexusBridge(request, env) {
   const isQueue = url.pathname === QUEUE_PATH;
   const jobMatch = url.pathname.match(JOB_PATH);
   if (!isQueue && !jobMatch) return null;
+  if (request.method === "OPTIONS") return null;
 
   if (request.method !== (isQueue ? "POST" : "GET")) {
     return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, request, env);
