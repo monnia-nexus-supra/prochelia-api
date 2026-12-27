@@ -116,3 +116,18 @@ test("audit events accept only append-safe references without arbitrary payloads
     event_type: "bad event", correlation_id: "run:123456"
   }).reason, "AUDIT_EVENT_INVALID");
 });
+
+test("security findings reject phone numbers even when formatted with separators", () => {
+  for (const phone of ["06 12 34 56 78", "+33 6 12 34 56 78", "06-12-34-56-78"]) {
+    assert.equal(evaluateSentinelAction({
+      action: "record_security_finding", environment: "preview",
+      scope: "sentinel_internal", actor: "sentinel",
+      finding: {
+        severity: "HIGH", category: "PRIVACY",
+        title: "Personal data in evidence",
+        summary: `Unexpected contact value: ${phone}`,
+        evidence_refs: ["ci:123"]
+      }
+    }).reason, "FINDING_INVALID_OR_SENSITIVE", phone);
+  }
+});
