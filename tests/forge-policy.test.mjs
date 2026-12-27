@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { authorizeForgeAction, FORGE_POLICY_VERSION } from "../src/forge/policy.js";
+import { canTransitionForgeStatus } from "../src/forge/state-machine.js";
 
 const api = "rzem92-png/prochelia-api";
 const frontend = "rzem92-png/-prochelia";
@@ -66,4 +67,43 @@ test("unknown and privileged operations fail closed despite caller override atte
 test("malformed requests fail closed", () => {
   assert.equal(authorizeForgeAction(null).reason, "INVALID_REQUEST");
   assert.equal(authorizeForgeAction({ repository: api }).reason, "ACTION_REQUIRED");
+});
+
+const forgeStatuses = ["QUEUING", "QUEUED", "RUNNING", "PARTIAL", "FAILED", "BLOCKED", "ADVISORY_READY"];
+const allowedForgeTransitions = {
+  QUEUING: ["QUEUING", "QUEUED", "RUNNING", "PARTIAL", "FAILED"],
+  QUEUED: ["QUEUED", "RUNNING", "PARTIAL", "BLOCKED", "FAILED", "ADVISORY_READY"],
+  RUNNING: ["RUNNING", "QUEUED", "PARTIAL", "BLOCKED", "FAILED", "ADVISORY_READY"],
+  PARTIAL: ["PARTIAL", "QUEUING", "QUEUED", "RUNNING", "BLOCKED", "FAILED", "ADVISORY_READY"],
+  FAILED: ["FAILED"],
+  BLOCKED: ["BLOCKED"],
+  ADVISORY_READY: ["ADVISORY_READY"]
+};
+
+test("FORGE job status machine explicitly allows and rejects every state pair", () => {
+  for (const from of forgeStatuses) {
+    for (const to of forgeStatuses) {
+      assert.equal(
+        canTransitionForgeStatus(from, to),
+        allowedForgeTransitions[from].includes(to),
+        `${from} -> ${to}`
+      );
+    }
+  }
+});
+
+test("FORGE terminal states cannot be reopened by ordinary status updates", () => {
+  for (const terminal of ["FAILED", "BLOCKED", "ADVISORY_READY"]) {
+    for (const target of forgeStatuses) {
+      assert.equal(canTransitionForgeStatus(terminal, target), target === terminal,
+        `${terminal} -> ${target}`);
+    }
+  }
+});
+
+test("FORGE status machine rejects unknown, missing and malformed states", () => {
+  assert.equal(canTransitionForgeStatus("UNKNOWN", "QUEUED"), false);
+  assert.equal(canTransitionForgeStatus("QUEUED", "UNKNOWN"), false);
+  assert.equal(canTransitionForgeStatus(null, "QUEUED"), false);
+  assert.equal(canTransitionForgeStatus("QUEUED", undefined), false);
 });
