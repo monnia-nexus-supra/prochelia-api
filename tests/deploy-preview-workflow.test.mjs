@@ -83,6 +83,7 @@ test("Preview deployment config generator emits only isolated EU Preview binding
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const generated = JSON.parse(await readFile(join(directory, "wrangler.preview.generated.json"), "utf8"));
     assert.equal(generated.name, "prochelia-api-preview");
+    assert.equal(generated.main, "src/forge-preview-entry.js");
     assert.equal(generated.vars.APP_ENV, "preview");
     assert.equal(generated.vars.BELYBUZ_HOME_SERVICES_ENABLED, "false");
     assert.equal(generated.d1_databases[0].database_id, "e3cf167c-37e1-4d72-9ac6-b3e27c14b97f");
