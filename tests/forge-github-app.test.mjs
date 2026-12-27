@@ -16,7 +16,7 @@ test("only dedicated FORGE branches from immutable SHAs can be created", () => {
   assert.equal(validateForgeGitHubWrite({ repository: repo, operation: "create_branch", branch, baseSha: "not-a-sha" }).allowed, false);
 });
 test("file writes reject sensitive paths and require expected branch HEAD", () => {
-  for (const path of [".github/workflows/deploy.yml", "wrangler.jsonc", ".dev.vars", "migrations/0001.sql", "src/auth/session.js", "src/payments/settlement.js", "secrets/private.pem", "package-lock.json"]) {
+  for (const path of [".github/workflows/deploy.yml", ".github/actions/release/action.yml", "wrangler.jsonc", ".dev.vars", "migrations/0001.sql", "src/auth/session.js", "src/auth.js", "src/session.js", "src/identity.js", "src/payments/settlement.js", "src/stripe.js", "src/billing.ts", "src/finance.js", "src/permissions.ts", "secrets/private.pem", "package-lock.json"]) {
     assert.equal(validateForgeGitHubWrite({ repository: repo, operation: "put_file", branch, path, expectedHeadSha: sha }).allowed, false, path);
   }
   assert.equal(validateForgeGitHubWrite({ repository: repo, operation: "put_file", branch, path: "src/feature.js", expectedHeadSha: sha }).allowed, true);
