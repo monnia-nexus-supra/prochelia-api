@@ -10,7 +10,7 @@ const API_REPOSITORY = "rzem92-png/prochelia-api";
 const INSTALLATION_REPOSITORY = "prochelia-api";
 const BRANCH_PATTERN = /^forge\/[a-z0-9][a-z0-9_-]{0,79}$/;
 const SHA_PATTERN = /^[a-f0-9]{40}$/;
-const FORBIDDEN_PATH = /(^|\/)(?:\.github\/workflows|\.dev\.vars|\.env(?:\.|$)|wrangler(?:\.|$)|migrations?\/|secrets?\/|credentials?\/)/i;
+const FORBIDDEN_PATH = /(^|\/)(?:\.github\/workflows|\.dev\.vars|\.env(?:\.|$)|wrangler(?:\.|$)|migrations?\/|secrets?\/|credentials?\/|auth(?:entication)?\/|payments?\/|finance\/|identity\/)/i;
 const FORBIDDEN_FILE = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
 const APP_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", metadata: "read" });
 
