@@ -39,6 +39,11 @@ const CATEGORIES = new Set([
 const SECRET_OR_PERSONAL_PATTERN =
   /(?:Bearer\s+[A-Za-z0-9._~+\/-]{16,}|(?:api[_-]?key|password|secret|token|private[_-]?key)\s*[:=]\s*\S{8,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b\d{10,}\b|(?<!\w)\+?\d(?:[\s().-]*\d){9,}(?!\w))/i;
 
+// No trusted runtime adapter exists yet. Keep this set empty so a plain
+// object supplied by any caller can never authorize internal ledger writes.
+const TRUSTED_RUNTIME_CONTEXTS = new WeakSet();
+
+
 function deny(reason) {
   return Object.freeze({ allowed: false, mode: "DENY", reason });
 }
@@ -89,7 +94,8 @@ export function evaluateSentinelAction(input, trustedContext = null) {
   // trusted context must be created by the private runtime adapter after its
   // own authentication; it must never be copied from an HTTP payload.
   if (input.scope !== "sentinel_internal") return deny("INTERNAL_LEDGER_ONLY");
-  if (trustedContext?.authenticatedService !== "sentinel-runtime") {
+  if (!trustedContext || typeof trustedContext !== "object" ||
+      !TRUSTED_RUNTIME_CONTEXTS.has(trustedContext)) {
     return deny("TRUSTED_RUNTIME_REQUIRED");
   }
   if (input.action === "record_security_finding") {
