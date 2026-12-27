@@ -67,10 +67,9 @@ export function evaluateSentinelAction(input) {
     if (input.scope !== "metadata_only") return deny("METADATA_SCOPE_REQUIRED");
     if (input.action === "read_repository_metadata" || input.action === "read_ci_status") {
       if (!ALLOWED_REPOSITORIES.has(input.repository)) return deny("REPOSITORY_NOT_ALLOWLISTED");
-      if (input.repository === "rzem92-png/-prochelia" && input.access !== "read") {
-        return deny("FRONTEND_READ_ONLY");
+      if (input.access !== "read") {
+        return deny(input.repository === "rzem92-png/-prochelia" ? "FRONTEND_READ_ONLY" : "READ_ONLY");
       }
-      if (input.access && input.access !== "read") return deny("READ_ONLY");
     }
     if (input.action === "read_preview_worker_metadata" ||
         input.action === "read_preview_security_aggregates") {
