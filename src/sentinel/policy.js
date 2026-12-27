@@ -49,7 +49,7 @@ function safeText(value, max) {
     !SECRET_OR_PERSONAL_PATTERN.test(value);
 }
 
-export function evaluateSentinelAction(input) {
+export function evaluateSentinelAction(input, trustedContext = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return deny("INVALID_REQUEST");
   if (String(input.environment || "").toLowerCase() !== "preview") return deny("PREVIEW_ONLY");
   if (ALWAYS_DENIED.has(input.action)) return deny("PROHIBITED_CAPABILITY");
@@ -59,8 +59,8 @@ export function evaluateSentinelAction(input) {
   const allowedFields = READ_ACTIONS.has(input.action)
     ? new Set(["action", "environment", "scope", "repository", "access", "worker", "raw_logs", "customer_payloads"])
     : input.action === "record_security_finding"
-      ? new Set(["action", "environment", "scope", "actor", "finding"])
-      : new Set(["action", "environment", "scope", "actor", "event_type", "correlation_id"]);
+      ? new Set(["action", "environment", "scope", "finding"])
+      : new Set(["action", "environment", "scope", "event_type", "correlation_id"]);
   if (Object.keys(input).some(key => !allowedFields.has(key))) return deny("UNEXPECTED_INPUT_FIELD");
 
   if (READ_ACTIONS.has(input.action)) {
@@ -85,8 +85,12 @@ export function evaluateSentinelAction(input) {
     });
   }
 
-  if (input.scope !== "sentinel_internal" || input.actor !== "sentinel") {
-    return deny("INTERNAL_LEDGER_ONLY");
+  // Caller-controlled fields are never proof of service identity. The
+  // trusted context must be created by the private runtime adapter after its
+  // own authentication; it must never be copied from an HTTP payload.
+  if (input.scope !== "sentinel_internal") return deny("INTERNAL_LEDGER_ONLY");
+  if (trustedContext?.authenticatedService !== "sentinel-runtime") {
+    return deny("TRUSTED_RUNTIME_REQUIRED");
   }
   if (input.action === "record_security_finding") {
     const finding = input.finding;
