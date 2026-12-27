@@ -320,3 +320,38 @@ test("NEXUS bridge is unavailable outside Preview, before auth or service calls"
   assert.deepEqual(await response.json(), { ok: false, error: "PREVIEW_ONLY" });
   assert.equal(called, false);
 });
+
+
+test("transient first specialist enqueue failure remains retryable with the same idempotency key", async () => {
+  const runtime = makeRuntime();
+  let calls = 0;
+  const env = makeEnv(async (nexusRequest) => {
+    calls += 1;
+    if (calls === 1) return jsonResponse({ ok: false, error: "temporarily unavailable" }, 503);
+    const body = await nexusRequest.json();
+    return jsonResponse({
+      ok: true, status: "QUEUED",
+      queue_id: `nexus-specialist-${body.agent_id === "engineering" ? "1" : "2"}`.padEnd(81, "a").slice(0, 81)
+    }, 202);
+  }, runtime);
+  const payload = { objective, idempotency_key: "retryable-first-enqueue-001" };
+  const first = await handleForgeNexusBridge(request("/api/forge/nexus/queue", {
+    method: "POST", body: payload
+  }), env);
+  assert.equal(first.status, 503);
+  const firstBody = await first.json();
+  assert.equal(firstBody.retryable, true);
+  const storedAfterFailure = [...runtime.jobs.values()][0];
+  assert.equal(storedAfterFailure.status, "QUEUING");
+  assert.deepEqual(storedAfterFailure.queue_ids, {});
+
+  const retry = await handleForgeNexusBridge(request("/api/forge/nexus/queue", {
+    method: "POST", body: payload
+  }), env);
+  const retryBody = await retry.json();
+  assert.equal(retry.status, 202);
+  assert.equal(retryBody.ok, true);
+  assert.equal(retryBody.status, "QUEUED");
+  assert.deepEqual(Object.keys([...runtime.jobs.values()][0].queue_ids).sort(), ["cyber", "engineering"]);
+  assert.equal(calls, 3);
+});
