@@ -220,7 +220,7 @@ export class ForgeRuntime extends DurableObject {
         (input.error_code != null && !/^[A-Z0-9_]{1,80}$/.test(input.error_code))) {
       return { ok: false, error: "INVALID_FORGE_STATUS" };
     }
-    const row = this.#readRow(input.task_id, input.organization_id);
+    let row = this.#readRow(input.task_id, input.organization_id);
     if (!row) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
     if (!canTransitionForgeStatus(row.status, input.status)) {
       return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
@@ -237,6 +237,13 @@ export class ForgeRuntime extends DurableObject {
     if (input.status === "ADVISORY_READY") {
       const integrity = await inspectAdvisoryResult(input.result, input.result_hash);
       if (!integrity.ok) return { ok: false, error: integrity.reason };
+      // The digest operation yields. Re-read after the await so concurrent
+      // callers cannot both validate against the same pre-terminal snapshot.
+      row = this.#readRow(input.task_id, input.organization_id);
+      if (!row) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
+      if (!canTransitionForgeStatus(row.status, input.status)) {
+        return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
+      }
       if (row.status === "ADVISORY_READY") {
         const candidate = {
           status: "ADVISORY_READY",
