@@ -6,8 +6,9 @@
  * receives any write-capable integration.
  */
 
+const API_REPOSITORY = "rzem92-png/prochelia-api";
 const ALLOWED_REPOSITORIES = new Set([
-  "rzem92-png/prochelia-api",
+  API_REPOSITORY,
   "rzem92-png/-prochelia"
 ]);
 
@@ -32,8 +33,10 @@ function allowed(reason) {
 /**
  * Evaluate one proposed tool operation.
  *
- * Only exact repository names and enumerated actions are accepted. Caller
- * supplied approvals, directives, role claims or policy overrides are ignored.
+ * Frontend access is read-only. Repository writes and Draft PR creation are
+ * restricted to the API repository, a dedicated FORGE branch and sandbox.
+ * Caller-supplied approvals, directives, role claims or policy overrides
+ * are ignored.
  */
 export function authorizeForgeAction(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -57,15 +60,21 @@ export function authorizeForgeAction(input) {
     return allowed("READ_ONLY_ACTION");
   }
 
+  if (action === "git.write_branch" || action === "github.create_draft_pr") {
+    if (repository !== API_REPOSITORY) {
+      return denied("FRONTEND_READ_ONLY");
+    }
+    if (environment !== "sandbox") {
+      return denied("SANDBOX_ENVIRONMENT_REQUIRED");
+    }
+  }
+
   if (action === "git.write_branch") {
     if (typeof ref !== "string" || !FORGE_BRANCH_PATTERN.test(ref)) {
       return denied("DEDICATED_FORGE_BRANCH_REQUIRED");
     }
     if (typeof baseSha !== "string" || !SHA_PATTERN.test(baseSha)) {
       return denied("IMMUTABLE_BASE_SHA_REQUIRED");
-    }
-    if (environment === "production") {
-      return denied("PRODUCTION_FORBIDDEN");
     }
     return allowed("ISOLATED_BRANCH_WRITE");
   }
@@ -88,4 +97,4 @@ export function authorizeForgeAction(input) {
   return denied("ACTION_NOT_ALLOWLISTED");
 }
 
-export const FORGE_POLICY_VERSION = "1.0.0";
+export const FORGE_POLICY_VERSION = "1.1.0";
