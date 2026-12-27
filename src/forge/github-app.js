@@ -3,6 +3,7 @@
  *
  * Least-privilege, repository-pinned GitHub App installation access.
  * Library-only until the Preview route, installation and secret bindings are separately approved.
+ * All write operations remain dormant in the deployed Worker until that explicit activation.
  * No PAT fallback, no caller-selected host/repository, no main writes,
  * no merges, workflow edits, releases, deployments or secret operations.
  */
