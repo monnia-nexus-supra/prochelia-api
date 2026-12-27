@@ -37,3 +37,8 @@ Tout autre nom d'action est refusé. Les constats limitent sévérité, catégor
 6. Mesurer la disponibilité réelle avant toute affirmation H24/7.
 
 Production reste NO-GO. Toute activation Preview, liaison de secrets, migration ou déploiement doit faire l'objet d'une autorisation distincte et d'une revue.
+
+
+## Trusted runtime boundary for internal writes
+
+A caller-supplied `actor: "sentinel"` field is not authentication and must never authorize a finding or audit write. `evaluateSentinelAction(input, trustedContext)` now requires the private runtime adapter to supply `trustedContext.authenticatedService === "sentinel-runtime"`; the context must be constructed only after authenticating the private service invocation and must never be copied from an HTTP request. Caller-controlled `actor` fields are rejected as unexpected input. This remains a policy contract: until the private adapter exists, there is no deployed or authenticated SENTINEL writer.
