@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateSentinelAction, SENTINEL_POLICY } from "../src/sentinel/policy.js";
 
-const trustedRuntime = { authenticatedService: "sentinel-runtime" };
+const claimedTrustedRuntime = { authenticatedService: "sentinel-runtime" };
 
 test("SENTINEL policy defaults to deny and is Preview-only", () => {
   assert.equal(SENTINEL_POLICY.default, "DENY");
@@ -76,11 +76,12 @@ test("internal finding writes require a trusted runtime context, not a caller ac
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
     scope: "sentinel_internal", finding
-  }, trustedRuntime).allowed, true);
+  }, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
     scope: "sentinel_internal", finding
-  }, { authenticatedService: "untrusted-caller" }).reason, "TRUSTED_RUNTIME_REQUIRED");
+  }, { authenticatedService: "sentinel-runtime", authenticated: true }).reason,
+    "TRUSTED_RUNTIME_REQUIRED");
 });
 
 test("security findings reject sensitive content and unexpected payload fields", () => {
@@ -91,7 +92,7 @@ test("security findings reject sensitive content and unexpected payload fields",
       severity: "CRITICAL", category: "SECRETS", title: "Leaked key",
       summary: "password=supersecretvalue123", evidence_refs: []
     }
-  }, trustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
+  }, claimedTrustedRuntime).reason, "FINDING_INVALID_OR_SENSITIVE");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
     scope: "sentinel_internal",
@@ -112,7 +113,7 @@ test("audit events require a trusted runtime and accept bounded append-safe refe
   assert.equal(evaluateSentinelAction(event).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({ ...event, actor: "sentinel" }, trustedRuntime).reason,
     "UNEXPECTED_INPUT_FIELD");
-  assert.equal(evaluateSentinelAction(event, trustedRuntime).allowed, true);
+  assert.equal(evaluateSentinelAction(event, claimedTrustedRuntime).reason, "TRUSTED_RUNTIME_REQUIRED");
   assert.equal(evaluateSentinelAction({
     ...event, event_type: "bad event"
   }, trustedRuntime).reason, "AUDIT_EVENT_INVALID");
