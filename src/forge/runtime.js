@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 const TASK_ID = /^[a-f0-9]{64}$/;
 const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
-const OBJECTIVE_HASH = /^[a-f0-9]{64}$/;
+const HASH = /^[a-f0-9]{64}$/;
 const QUEUE_ID = /^nexus-specialist-[a-f0-9]{64}$/;
 const AGENTS = new Set(["engineering", "cyber", "auditor"]);
 const STATUSES = new Set(["QUEUING", "QUEUED", "RUNNING", "PARTIAL", "BLOCKED", "FAILED", "ADVISORY_READY"]);
@@ -12,25 +12,29 @@ function validText(value, min, max) {
     value.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
 }
 
+function parseJson(value, fallback) {
+  try { return JSON.parse(value ?? ""); } catch { return fallback; }
+}
+
 function parseObject(value) {
-  try {
-    const parsed = JSON.parse(value || "{}");
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+  const parsed = parseJson(value, {});
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
 function publicJob(row) {
   if (!row) return null;
+  const resultIsFresh = row.result_json && row.result_expires_at &&
+    Date.parse(row.result_expires_at) > Date.now();
   return {
     task_id: row.task_id,
     organization_id: row.organization_id,
-    domains: parseObject(row.domains_json),
+    domains: parseJson(row.domains_json, []),
     risk: row.risk,
     status: row.status,
     queue_ids: parseObject(row.queue_ids_json),
     result_hash: row.result_hash || null,
+    result: resultIsFresh ? parseJson(row.result_json, null) : null,
+    result_expires_at: row.result_expires_at || null,
     last_error_code: row.last_error_code || null,
     created_at: row.created_at,
     updated_at: row.updated_at
@@ -42,8 +46,8 @@ function publicJob(row) {
  *
  * The Durable Object is only reachable through the API Worker's private
  * binding. It has no public fetch handler. It stores task metadata and
- * specialist queue references, never session cookies, secrets, source files,
- * customer documents or raw NEXUS reports.
+ * specialist queue references, never session cookies, secrets, source files
+ * or customer documents. Advisory results expire after seven days.
  */
 export class ForgeRuntime extends DurableObject {
   constructor(ctx, env) {
@@ -60,6 +64,8 @@ export class ForgeRuntime extends DurableObject {
           status TEXT NOT NULL CHECK(status IN ('QUEUING','QUEUED','RUNNING','PARTIAL','BLOCKED','FAILED','ADVISORY_READY')),
           queue_ids_json TEXT NOT NULL DEFAULT '{}',
           result_hash TEXT,
+          result_json TEXT,
+          result_expires_at TEXT,
           last_error_code TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -74,14 +80,8 @@ export class ForgeRuntime extends DurableObject {
           created_at TEXT NOT NULL
         )
       `);
-      this.ctx.storage.sql.exec(`
-        CREATE INDEX IF NOT EXISTS idx_forge_jobs_status
-        ON forge_jobs(status, updated_at)
-      `);
-      this.ctx.storage.sql.exec(`
-        CREATE INDEX IF NOT EXISTS idx_forge_audit_task
-        ON forge_audit_events(task_id, created_at)
-      `);
+      this.ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS idx_forge_jobs_status ON forge_jobs(status, updated_at)");
+      this.ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS idx_forge_audit_task ON forge_audit_events(task_id, created_at)");
       this.ctx.storage.sql.exec(`
         CREATE TRIGGER IF NOT EXISTS trg_forge_audit_no_update
         BEFORE UPDATE ON forge_audit_events
@@ -98,19 +98,14 @@ export class ForgeRuntime extends DurableObject {
   audit(taskId, eventType, details = {}) {
     this.ctx.storage.sql.exec(
       "INSERT INTO forge_audit_events(event_id,task_id,event_type,details_json,created_at) VALUES(?,?,?,?,?)",
-      crypto.randomUUID(),
-      taskId,
-      eventType,
-      JSON.stringify(details),
-      new Date().toISOString()
+      crypto.randomUUID(), taskId, eventType, JSON.stringify(details), new Date().toISOString()
     );
   }
 
   readRow(taskId, organizationId) {
     const rows = this.ctx.storage.sql.exec(
       "SELECT * FROM forge_jobs WHERE task_id = ? AND organization_id = ? LIMIT 1",
-      taskId,
-      organizationId
+      taskId, organizationId
     ).toArray();
     return rows[0] || null;
   }
@@ -120,7 +115,7 @@ export class ForgeRuntime extends DurableObject {
         !TASK_ID.test(input.task_id || "") ||
         !ORG_ID.test(input.organization_id || "") ||
         !validText(input.objective, 12, 1000) ||
-        !OBJECTIVE_HASH.test(input.objective_hash || "") ||
+        !HASH.test(input.objective_hash || "") ||
         input.risk !== "MEDIUM" ||
         JSON.stringify(input.domains) !== JSON.stringify(["ENGINEERING", "SECURITY"])) {
       return { ok: false, error: "INVALID_FORGE_JOB" };
@@ -128,8 +123,7 @@ export class ForgeRuntime extends DurableObject {
 
     const existing = this.readRow(input.task_id, input.organization_id);
     if (existing) {
-      if (existing.objective_hash !== input.objective_hash ||
-          existing.objective !== input.objective) {
+      if (existing.objective_hash !== input.objective_hash || existing.objective !== input.objective) {
         return { ok: false, error: "FORGE_IDEMPOTENCY_CONFLICT" };
       }
       return { ok: true, duplicate: true, job: publicJob(existing) };
@@ -140,13 +134,8 @@ export class ForgeRuntime extends DurableObject {
       `INSERT INTO forge_jobs
         (task_id,organization_id,objective,objective_hash,domains_json,risk,status,queue_ids_json,created_at,updated_at)
        VALUES(?,?,?,?,?,'MEDIUM','QUEUING','{}',?,?)`,
-      input.task_id,
-      input.organization_id,
-      input.objective,
-      input.objective_hash,
-      JSON.stringify(input.domains),
-      now,
-      now
+      input.task_id, input.organization_id, input.objective, input.objective_hash,
+      JSON.stringify(input.domains), now, now
     );
     this.audit(input.task_id, "JOB_CREATED", { domains: input.domains, risk: "MEDIUM" });
     return { ok: true, duplicate: false, job: publicJob(this.readRow(input.task_id, input.organization_id)) };
@@ -177,11 +166,7 @@ export class ForgeRuntime extends DurableObject {
     const now = new Date().toISOString();
     this.ctx.storage.sql.exec(
       "UPDATE forge_jobs SET queue_ids_json = ?, status = ?, updated_at = ? WHERE task_id = ? AND organization_id = ?",
-      JSON.stringify(queueIds),
-      status,
-      now,
-      input.task_id,
-      input.organization_id
+      JSON.stringify(queueIds), status, now, input.task_id, input.organization_id
     );
     this.audit(input.task_id, "SPECIALIST_QUEUED", { agent_id: input.agent_id, queue_id: input.queue_id });
     return { ok: true, duplicate: false, job: publicJob(this.readRow(input.task_id, input.organization_id)) };
@@ -192,16 +177,26 @@ export class ForgeRuntime extends DurableObject {
         !TASK_ID.test(input.task_id || "") ||
         !ORG_ID.test(input.organization_id || "") ||
         !STATUSES.has(input.status) ||
-        (input.result_hash != null && !OBJECTIVE_HASH.test(input.result_hash)) ||
+        (input.result_hash != null && !HASH.test(input.result_hash)) ||
         (input.error_code != null && !/^[A-Z0-9_]{1,80}$/.test(input.error_code))) {
       return { ok: false, error: "INVALID_FORGE_STATUS" };
     }
     const row = this.readRow(input.task_id, input.organization_id);
     if (!row) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
     const queueIds = parseObject(row.queue_ids_json);
-    if (input.status === "ADVISORY_READY" &&
-        !["engineering", "cyber", "auditor"].every((agent) => typeof queueIds[agent] === "string")) {
-      return { ok: false, error: "FORGE_SPECIALIST_SET_INCOMPLETE" };
+    const completeSet = ["engineering", "cyber", "auditor"].every((agent) => typeof queueIds[agent] === "string");
+    let resultJson = null;
+    let resultExpiresAt = null;
+    if (input.status === "ADVISORY_READY") {
+      if (!completeSet || !HASH.test(input.result_hash || "") ||
+          !input.result || typeof input.result !== "object" || Array.isArray(input.result)) {
+        return { ok: false, error: "FORGE_ADVISORY_RESULT_INVALID" };
+      }
+      resultJson = JSON.stringify(input.result);
+      if (new TextEncoder().encode(resultJson).byteLength > 16384) {
+        return { ok: false, error: "FORGE_ADVISORY_RESULT_TOO_LARGE" };
+      }
+      resultExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     }
     if (row.status === "ADVISORY_READY" && input.status !== "ADVISORY_READY") {
       return { ok: false, error: "FORGE_TERMINAL_STATE" };
@@ -209,17 +204,14 @@ export class ForgeRuntime extends DurableObject {
 
     const now = new Date().toISOString();
     this.ctx.storage.sql.exec(
-      "UPDATE forge_jobs SET status = ?, result_hash = COALESCE(?, result_hash), last_error_code = ?, updated_at = ? WHERE task_id = ? AND organization_id = ?",
-      input.status,
-      input.result_hash || null,
-      input.error_code || null,
-      now,
-      input.task_id,
-      input.organization_id
+      `UPDATE forge_jobs SET status = ?, result_hash = COALESCE(?, result_hash),
+        result_json = COALESCE(?, result_json), result_expires_at = COALESCE(?, result_expires_at),
+        last_error_code = ?, updated_at = ? WHERE task_id = ? AND organization_id = ?`,
+      input.status, input.result_hash || null, resultJson, resultExpiresAt,
+      input.error_code || null, now, input.task_id, input.organization_id
     );
     this.audit(input.task_id, "JOB_STATUS_CHANGED", {
-      status: input.status,
-      error_code: input.error_code || null,
+      status: input.status, error_code: input.error_code || null,
       result_hash: input.result_hash || null
     });
     return { ok: true, job: publicJob(this.readRow(input.task_id, input.organization_id)) };
@@ -240,21 +232,13 @@ export class ForgeRuntime extends DurableObject {
     }
     const row = this.readRow(input.task_id, input.organization_id);
     if (!row) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
-    return {
-      ok: true,
-      job: {
-        ...publicJob(row),
-        objective: row.objective,
-        objective_hash: row.objective_hash
-      }
-    };
+    return { ok: true, job: { ...publicJob(row), objective: row.objective, objective_hash: row.objective_hash } };
   }
 
   async health() {
     const row = this.ctx.storage.sql.exec("SELECT COUNT(*) AS total FROM forge_jobs").toArray()[0];
     return {
-      ok: true,
-      service: "FORGE_DURABLE_COORDINATION",
+      ok: true, service: "FORGE_DURABLE_COORDINATION",
       mode: "GOVERNED_ADVISORY_ONLY",
       jobs_recorded: Number(row?.total || 0),
       writes_to_product_data: false,
