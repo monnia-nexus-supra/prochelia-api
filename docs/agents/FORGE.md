@@ -166,3 +166,5 @@ Both `setStatus()` and `recordQueueItem()` validate transitions before writing. 
 - `tests/forge-advisory-integrity.test.mjs` covers exact digest verification, digest mismatch, malformed/oversized results and terminal-result immutability. It is included in the V7 regression workflow.
 - Exact-head CI for `bfbbf555b07581fdda66968132754c8a883391fd`: V7 Security #52182914385 SUCCESS; Worker Build #52182914372 SUCCESS (dry-run only); Migration SQL #52182914375 SUCCESS.
 - These tests validate the helper and build contracts; they do not replace a real Durable Object SQLite integration test, independent review, Preview deployment approval or runtime acceptance test.
+
+- The Durable Object re-reads the job after the asynchronous digest calculation and revalidates the transition before writing. This closes the interleaving window where concurrent completions could otherwise validate against the same pre-terminal snapshot.
