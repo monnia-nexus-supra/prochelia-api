@@ -119,7 +119,7 @@ test("bridge rejects secrets, unsupported fields and missing Preview bindings", 
 
   const noBindings = await handleForgeNexusBridge(request("/api/forge/nexus/queue", {
     method: "POST", body: { objective, idempotency_key: "idempotency-key-001" }
-  }), { CORS_ORIGIN: ORIGIN });
+  }), { APP_ENV: "preview", CORS_ORIGIN: ORIGIN });
   assert.equal(noBindings.status, 503);
 });
 
