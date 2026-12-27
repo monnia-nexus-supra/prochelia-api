@@ -160,6 +160,36 @@ test("POST delegates primary ENGINEERING and CYBER specialists before the NEXUS 
   assert.deepEqual(Object.keys(stored.queue_ids).sort(), ["cyber", "engineering"]);
 });
 
+test("GET does not treat an identity-only specialist payload as a completed report", async () => {
+  const runtime = makeRuntime();
+  const taskId = "f".repeat(64);
+  runtime.jobs.set(taskId, {
+    task_id: taskId, organization_id: ORG, objective,
+    objective_hash: "d".repeat(64), domains: ["ENGINEERING", "SECURITY"], risk: "MEDIUM",
+    status: "QUEUED", queue_ids: {
+      engineering: QUEUE_IDS.engineering, cyber: QUEUE_IDS.cyber
+    }, result: null
+  });
+  const calls = [];
+  const env = makeEnv(async (nexusRequest) => {
+    const path = new URL(nexusRequest.url).pathname;
+    calls.push(path);
+    const agentId = path.includes(QUEUE_IDS.engineering) ? "engineering" : "cyber";
+    return jsonResponse({
+      ok: true, status: "SUCCEEDED",
+      report: { agent_id: agentId }
+    });
+  }, runtime);
+
+  const response = await handleForgeNexusBridge(request(`/api/forge/nexus/jobs/${taskId}`), env);
+  const body = await response.json();
+  assert.equal(response.status, 202);
+  assert.equal(body.status, "QUEUED");
+  assert.equal(body.specialists.every((item) => item.report_available === false), true);
+  assert.equal(calls.length, 2);
+  assert.equal(runtime.jobs.get(taskId).queue_ids.auditor, undefined);
+});
+
 test("GET does not treat another specialist's report as proof for the requested queue", async () => {
   const runtime = makeRuntime();
   const taskId = "e".repeat(64);
