@@ -79,6 +79,7 @@ function makeRuntime() {
 
 function makeEnv(fetchNexus, runtime = makeRuntime()) {
   return {
+    APP_ENV: "preview",
     CORS_ORIGIN: ORIGIN,
     NEXUS_SUPRA: { fetch: fetchNexus },
     FORGE_RUNTIME: runtime
@@ -236,4 +237,17 @@ test("method mismatches fail closed", async () => {
   const env = makeEnv(async () => jsonResponse({ ok: true }));
   const response = await handleForgeNexusBridge(request("/api/forge/nexus/jobs/" + "a".repeat(64), { method: "POST" }), env);
   assert.equal(response.status, 405);
+});
+
+test("NEXUS bridge is unavailable outside Preview, before auth or service calls", async () => {
+  let called = false;
+  const env = makeEnv(async () => { called = true; return jsonResponse({ ok: true }); });
+  env.APP_ENV = "production";
+  const response = await handleForgeNexusBridge(
+    request("/api/forge/nexus/queue", { method: "POST", body: { objective, idempotency_key: "idempotency-key-prod-01" } }),
+    env
+  );
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { ok: false, error: "PREVIEW_ONLY" });
+  assert.equal(called, false);
 });
