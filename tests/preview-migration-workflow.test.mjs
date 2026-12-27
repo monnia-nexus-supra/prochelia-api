@@ -90,6 +90,8 @@ test("Preview post-migration verification checks identity, mission-security and 
     "trg_supra_approval_events_no_delete", "trg_supra_approval_status_transitions",
     "trg_supra_approval_status_evidence"
   ]) assert.ok(workflow.includes(name), `missing post-migration verification for ${name}`);
+  assert.match(workflow, /PRAGMA table_info\(users\)/);
+  assert.match(workflow, /users\.preferred_language is missing or does not default to French/);
 });
 
 test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 34-entry canonical registry", () => {
