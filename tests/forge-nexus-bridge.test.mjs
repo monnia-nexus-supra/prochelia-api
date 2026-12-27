@@ -148,15 +148,53 @@ test("POST delegates ENGINEERING, CYBER and AUDITOR to NEXUS and persists only q
   assert.equal(body.ok, true);
   assert.equal(body.mode, "NEXUS_GOVERNED_ADVISORY");
   assert.equal(body.execution_enabled, false);
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2);
   assert.deepEqual(seen.map((item) => new URL(item.url).pathname.split("/").at(-1)), ["queue", "queue", "queue"]);
   assert.deepEqual(runtime.events.filter((item) => item.event === "queued").map((item) => item.agent),
-    ["engineering", "cyber", "auditor"]);
+    ["engineering", "cyber"]);
   const stored = [...runtime.jobs.values()][0];
   assert.equal(stored.organization_id, ORG);
   assert.equal(stored.objective, objective);
   assert.equal(Object.hasOwn(stored, "cookie"), false);
-  assert.equal(Object.keys(stored.queue_ids).length, 3);
+  assert.deepEqual(Object.keys(stored.queue_ids).sort(), ["cyber", "engineering"]);
+});
+
+test("GET queues NEXUS AUDITOR only after both primary specialist reports are complete", async () => {
+  const runtime = makeRuntime();
+  const taskId = "c".repeat(64);
+  runtime.jobs.set(taskId, {
+    task_id: taskId, organization_id: ORG, objective,
+    objective_hash: "d".repeat(64), domains: ["ENGINEERING", "SECURITY"], risk: "MEDIUM",
+    status: "QUEUED", queue_ids: {
+      engineering: QUEUE_IDS.engineering, cyber: QUEUE_IDS.cyber
+    }, result: null
+  });
+  const calls = [];
+  const env = makeEnv(async (nexusRequest) => {
+    const path = new URL(nexusRequest.url).pathname;
+    calls.push({ path, method: nexusRequest.method });
+    if (path.endsWith("/team/collaborate/queue")) {
+      const body = await nexusRequest.json();
+      assert.equal(body.agent_id, "auditor");
+      return jsonResponse({ ok: true, status: "QUEUED", queue_id: QUEUE_IDS.auditor }, 202);
+    }
+    return jsonResponse({
+      ok: true, status: "SUCCEEDED",
+      report: { agent_id: path.includes(QUEUE_IDS.engineering) ? "engineering" : "cyber", summary: "Rapport primaire" }
+    });
+  }, runtime);
+
+  const response = await handleForgeNexusBridge(request(`/api/forge/nexus/jobs/${taskId}`), env);
+  const body = await response.json();
+  assert.equal(response.status, 202);
+  assert.equal(body.status, "QUEUED");
+  assert.deepEqual(body.specialists.map((item) => item.agent_id), ["engineering", "cyber", "auditor"]);
+  assert.equal(body.specialists[2].status, "QUEUED");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[1].method, "GET");
+  assert.equal(calls[2].method, "POST");
+  assert.equal(runtime.jobs.get(taskId).queue_ids.auditor, QUEUE_IDS.auditor);
 });
 
 test("GET reconciles completed specialist reports through NEXUS and persists a bounded advisory result", async () => {
