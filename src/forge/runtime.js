@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { canTransitionForgeStatus } from "./state-machine.js";
+import { inspectAdvisoryResult, isExactAdvisoryReplay } from "./advisory-integrity.js";
 
 const TASK_ID = /^[a-f0-9]{64}$/;
 const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -228,17 +229,27 @@ export class ForgeRuntime extends DurableObject {
     let resultJson = null;
     let resultExpiresAt = null;
     if (input.status === "ADVISORY_READY") {
-      if (!completeSet || !HASH.test(input.result_hash || "") ||
-          !input.result || typeof input.result !== "object" || Array.isArray(input.result)) {
+      if (!completeSet) {
         return { ok: false, error: "FORGE_ADVISORY_RESULT_INVALID" };
       }
-      resultJson = JSON.stringify(input.result);
-      if (new TextEncoder().encode(resultJson).byteLength > 16384) {
-        return { ok: false, error: "FORGE_ADVISORY_RESULT_TOO_LARGE" };
-      }
-      resultExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     }
-    if (row.status === "ADVISORY_READY" && input.status !== "ADVISORY_READY") {
+    if (input.status === "ADVISORY_READY") {
+      const integrity = await inspectAdvisoryResult(input.result, input.result_hash);
+      if (!integrity.ok) return { ok: false, error: integrity.reason };
+      if (row.status === "ADVISORY_READY") {
+        const candidate = {
+          status: "ADVISORY_READY",
+          result_hash: integrity.hash,
+          result_json: integrity.serialized
+        };
+        if (isExactAdvisoryReplay(row, candidate)) {
+          return { ok: true, duplicate: true, job: publicJob(row) };
+        }
+        return { ok: false, error: "FORGE_TERMINAL_STATE" };
+      }
+      resultJson = integrity.serialized;
+      resultExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    } else if (row.status === "ADVISORY_READY") {
       return { ok: false, error: "FORGE_TERMINAL_STATE" };
     }
 
