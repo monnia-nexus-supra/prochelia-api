@@ -95,7 +95,11 @@ A green test suite on another SHA, a successful build without runtime tests, or 
 
 ## Current implementation evidence
 
-- This document is the first architecture artifact.
-- No agent runtime, Durable Object, queue, scheduled worker, dashboard, tool adapter or alert channel has been implemented by this change.
-- No secrets, bindings, migrations, existing application code or production resources have been changed.
-- Production remains NO-GO until the independent release gates are satisfied.
+- Architecture and authority boundaries are documented in this file.
+- `src/forge/policy.js` defines a deterministic, fail-closed authorization contract for the two allowed repositories, read-only operations, isolated `forge/*` branch writes and Draft PR creation.
+- `tests/forge-policy.test.mjs` covers repository allowlisting, Preview-only reads, dedicated branch/base SHA requirements, privileged-operation denial, and attempts to bypass policy with caller-supplied override fields.
+- `.github/workflows/v7-security-tests.yml` includes the FORGE policy tests; CI must still be verified on the exact current PR head SHA.
+- IMPORTANT LIMITATION: this policy module is not yet connected to a runtime or GitHub/Cloudflare tool adapter. It is a tested contract, not an enforced permission boundary. Credentials and server-side allowlists remain the actual enforcement requirement.
+- No agent runtime, Durable Object, queue, scheduled worker, dashboard, tool adapter or alert channel has been implemented.
+- No secrets, bindings, migrations, production resources or frontend files have been changed.
+- Production remains NO-GO until independent release gates are satisfied.
