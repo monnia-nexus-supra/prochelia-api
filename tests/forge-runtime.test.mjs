@@ -156,11 +156,14 @@ test("Durable Object rechecks state after async digest to reject concurrent resu
   await createReadyJob(runtime);
   const resultA = { summary: "Review A" };
   const resultB = { summary: "Review B" };
+  const [hashA, hashB] = await Promise.all([
+    digest(JSON.stringify(resultA)), digest(JSON.stringify(resultB))
+  ]);
   const outcomes = await Promise.all([
     runtime.setStatus({ task_id: TASK, organization_id: ORG, status: "ADVISORY_READY",
-      result_hash: await digest(JSON.stringify(resultA)), result: resultA }),
+      result_hash: hashA, result: resultA }),
     runtime.setStatus({ task_id: TASK, organization_id: ORG, status: "ADVISORY_READY",
-      result_hash: await digest(JSON.stringify(resultB)), result: resultB })
+      result_hash: hashB, result: resultB })
   ]);
   assert.equal(outcomes.filter(item => item.ok).length, 1);
   assert.equal(outcomes.filter(item => !item.ok).length, 1);
