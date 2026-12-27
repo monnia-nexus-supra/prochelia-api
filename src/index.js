@@ -1,5 +1,7 @@
 import { handleV7Route } from "./v7-routes.js";
 import { homeServicesEvidenceRoutes } from "./home-service-evidence-routes.js";
+import { handleForgeNexusBridge } from "./forge/nexus-bridge.js";
+export { ForgeRuntime } from "./forge/runtime.js";
 // PROCHÉLIA — INDEX BACKEND CONSOLIDÉ UNIQUE
 // Référence de consolidation : V14.1 Finance + sécurité/RBAC existants.
 // Généré le 19/10/2026. À déployer uniquement après recette avec la vraie base D1.
@@ -4761,6 +4763,8 @@ handle = async function(request,env){
     }
     const rate=await productionRateLimit(request,env);
     if(!rate.ok) return rate.response;
+    const forgeBridgeResponse = await handleForgeNexusBridge(request,env);
+    if(forgeBridgeResponse) return forgeBridgeResponse;
     const u=new URL(request.url);
     if(u.pathname==='/api/system/final-audit' && request.method==='GET') return strictProductionAudit(request,env);
     if(u.pathname==='/api/system/production-check' && request.method==='GET') return strictProductionAudit(request,env);
