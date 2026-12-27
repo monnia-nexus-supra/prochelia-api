@@ -87,6 +87,23 @@ test("security findings are internal-only, bounded and reject sensitive content"
   }).reason, "INTERNAL_LEDGER_ONLY");
 });
 
+test("policy and finding schemas reject unexpected fields that could smuggle payloads", () => {
+  assert.equal(evaluateSentinelAction({
+    action: "read_ci_status", environment: "preview",
+    repository: "rzem92-png/prochelia-api", scope: "metadata_only",
+    raw_customer_record: "do-not-read"
+  }).reason, "UNEXPECTED_INPUT_FIELD");
+  assert.equal(evaluateSentinelAction({
+    action: "record_security_finding", environment: "preview",
+    scope: "sentinel_internal", actor: "sentinel",
+    finding: {
+      severity: "HIGH", category: "PRIVACY", title: "Excess data",
+      summary: "The monitoring scope is broader than required.",
+      evidence_refs: ["ci:123"], customer_email: "person@example.com"
+    }
+  }).reason, "FINDING_INVALID_OR_SENSITIVE");
+});
+
 test("audit events accept only append-safe references without arbitrary payloads", () => {
   assert.equal(evaluateSentinelAction({
     action: "append_sentinel_audit_event", environment: "preview",
