@@ -19,7 +19,7 @@ const READ_ONLY_ACTIONS = new Set([
 ]);
 
 const SHA_PATTERN = /^[a-f0-9]{40}$/;
-const FORGE_BRANCH_PATTERN = /^forge\/[a-z0-9][a-z0-9._/-]{0,79}$/;
+const FORGE_BRANCH_PATTERN = /^forge\/[a-z0-9][a-z0-9_-]{0,79}$/;
 
 function denied(reason) {
   return Object.freeze({ allowed: false, reason });
