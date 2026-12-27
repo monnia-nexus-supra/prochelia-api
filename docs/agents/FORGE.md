@@ -168,3 +168,12 @@ Both `setStatus()` and `recordQueueItem()` validate transitions before writing. 
 - These tests validate the helper and build contracts; they do not replace a real Durable Object SQLite integration test, independent review, Preview deployment approval or runtime acceptance test.
 
 - The Durable Object re-reads the job after the asynchronous digest calculation and revalidates the transition before writing. This closes the interleaving window where concurrent completions could otherwise validate against the same pre-terminal snapshot.
+
+
+## Objective integrity hardening
+
+- `src/forge/objective-integrity.js` recomputes SHA-256 over the exact objective text before a new job is read or written in the Durable Object.
+- A caller-supplied objective digest mismatch is rejected as `FORGE_OBJECTIVE_HASH_MISMATCH`; malformed and oversized objectives fail closed.
+- The V7 regression workflow includes `tests/forge-objective-integrity.test.mjs`.
+- Exact-head CI for `00e78691174c33283d4dc45271866950bf8932b7`: V7 Security #52183452689 SUCCESS (208 tests, 208 passed, 0 failed); Worker Build #52183452717 SUCCESS (syntax/config generation/Wrangler dry-run); Migration SQL #52183452687 SUCCESS.
+- The objective and advisory digest tests validate the pure integrity helpers. A real Durable Object SQLite integration test and Preview runtime acceptance test are still outstanding.
