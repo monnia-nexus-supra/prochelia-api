@@ -151,15 +151,15 @@ async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, a
  * and selected organization header are forwarded; cookies are never persisted.
  */
 export async function handleForgeNexusBridge(request, env) {
-  // The bridge is Preview-only even if the common API entrypoint imports it.
-  // Production and unknown environments must not expose this route.
-  if (String(env?.APP_ENV || "").trim().toLowerCase() !== "preview") {
-    return jsonResponse({ ok: false, error: "PREVIEW_ONLY" }, 404, request, env);
-  }
   const url = new URL(request.url);
   const isQueue = url.pathname === QUEUE_PATH;
   const jobMatch = url.pathname.match(JOB_PATH);
   if (!isQueue && !jobMatch) return null;
+  // The bridge is Preview-only even if the common API entrypoint imports it.
+  // Production and unknown environments must not expose these endpoints.
+  if (String(env?.APP_ENV || "").trim().toLowerCase() !== "preview") {
+    return jsonResponse({ ok: false, error: "PREVIEW_ONLY" }, 404, request, env);
+  }
   if (request.method === "OPTIONS") return null;
   if (request.method !== (isQueue ? "POST" : "GET")) {
     return jsonResponse({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, request, env);
