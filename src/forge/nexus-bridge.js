@@ -142,7 +142,15 @@ async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, a
     body = await readNexusJson(response);
   } catch { body = null; }
   if (!response?.ok || !body?.ok) return null;
-  return { agent_id: agentId, status: body.status, report_available: Boolean(body.report) };
+  // A generic truthy payload is not proof that this queue item returned the
+  // report for the specialist we asked for. Require a structured report with
+  // an exact specialist identity before advancing the collaboration gate.
+  const report = body.report;
+  const reportAvailable = Boolean(
+    report && typeof report === "object" && !Array.isArray(report) &&
+    report.agent_id === agentId
+  );
+  return { agent_id: agentId, status: body.status, report_available: reportAvailable };
 }
 
 /**
