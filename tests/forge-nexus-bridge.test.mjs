@@ -185,7 +185,8 @@ test("GET does not treat another specialist's report as proof for the requested 
   const body = await response.json();
   assert.equal(response.status, 202);
   assert.equal(body.status, "QUEUED");
-  assert.equal(body.specialists.every((item) => item.report_available === false), true);
+  assert.equal(body.specialists.find((item) => item.agent_id === "engineering").report_available, false);
+  assert.equal(body.specialists.find((item) => item.agent_id === "cyber").report_available, true);
   assert.equal(calls.length, 2);
   assert.equal(runtime.jobs.get(taskId).queue_ids.auditor, undefined);
 });
