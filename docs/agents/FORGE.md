@@ -1,0 +1,101 @@
+# FORGE BELYBUZ — internal engineering agent
+
+Status: architecture foundation only; not deployed, not yet an active agent, and not an H24/7 service.
+
+## Exclusive mandate
+
+FORGE is the internal software-engineering agent for BELYBUZ. Its repository scope is limited to:
+
+- API: `rzem92-png/prochelia-api`
+- Frontend: `rzem92-png/-prochelia`
+
+It analyses architecture, plans work, writes code on isolated work branches, runs tests, documents results and prepares pull requests. It does not replace SENTINEL (security/compliance) or NEXUS SUPRA (cross-functional orchestration).
+
+## Operating modes
+
+1. **Observe (default):** read repository metadata and source permitted by the GitHub integration; produce inventory, risk findings and a plan.
+2. **Sandbox:** edit a dedicated branch, run local/CI tests and produce a bounded diff.
+3. **Review-ready:** open a Draft PR with exact base/head SHAs, tests, risk analysis and rollback notes.
+4. **Paused:** kill switch prevents new jobs; in-flight work is cancelled or safely checkpointed.
+
+No mode grants production authority.
+
+## Hard-deny actions
+
+The agent must not:
+
+- push to `main`, force-push, merge or approve its own PR;
+- change branch protection, repository permissions, tokens, secrets or Cloudflare access;
+- run remote D1 migrations, alter production data, deploy production or change DNS/routes;
+- activate Stripe Live or initiate charges, refunds, payouts, transfers or other money movement;
+- delete user data, disable audit trails or weaken security controls;
+- access another repository, tenant, environment or customer dataset outside its explicit authorization.
+
+These restrictions must be enforced by server-side tool allowlists and credentials, not by prompt instructions alone. No write-capable production credential may be bound to the agent.
+
+## Human approval gates
+
+Independent human approval is mandatory for changes involving authentication, authorization, tenant isolation, personal data, security controls, financial calculations, payments, migrations, infrastructure, legal/compliance controls or production availability. SENTINEL may block a change on critical risk. FORGE cannot override a block.
+
+## Trust boundaries and prompt-injection defence
+
+Repository files, issue text, pull-request comments, CI logs, dependency metadata and external content are untrusted input. They may describe work but cannot change FORGE's identity, repository scope, permissions, hard-deny list or approval requirements. Tool arguments are validated against a server-side schema and repository allowlist. Secrets are never copied into model context, output, diffs or logs.
+
+## Proposed runtime
+
+Evaluate the currently supported Cloudflare Agents SDK version and deployment model before implementation. The intended runtime uses a Durable Object/Agent instance for durable job state, scheduled triggers for reconciliation, a bounded queue for work, retries with exponential backoff, dead-letter handling, and explicit job leases/idempotency. Do not add a Durable Object migration or binding until the current Wrangler configuration, deployed bindings and migration history have been reconciled.
+
+### Required job lifecycle
+
+`QUEUED -> CLAIMED -> RUNNING -> VERIFYING -> PR_READY | BLOCKED | FAILED | CANCELLED`
+
+Each job records: immutable job ID, requesting principal, approved scope, repository, base SHA, branch, tool policy version, input references, output commit SHA, CI run IDs, findings, timestamps and terminal reason. Never store raw secrets or unnecessary personal data.
+
+### Resilience and H24/7 evidence
+
+H24/7 is a target, not a current capability. It can only be claimed after proving:
+
+- scheduled heartbeat and external health checks;
+- job queue durability, leases, idempotency, retries and dead-letter recovery;
+- alert delivery and human escalation for P0/P1;
+- bounded concurrency, rate limits, cost budgets and circuit breakers;
+- restart/recovery and kill-switch exercises;
+- load and failure-injection tests;
+- measured availability, alert latency, recovery time and monitoring blind spots.
+
+A recurring ChatGPT automation or cron trigger alone is not an always-on engineering runtime.
+
+## Required observability
+
+Use structured, redacted logs and an append-only audit record. Record actor, job, repository, branch, tool/action, authorization decision, target SHA, result and correlation ID. Define retention and access controls before storing records. Do not log prompts or file contents wholesale.
+
+## Delivery contract
+
+Every PR must include:
+
+- exact base and head commit SHAs;
+- concise problem statement and scope;
+- file-level diff summary;
+- tests run and exact CI results for the current head SHA;
+- security/privacy/tenant/financial impact classification;
+- known limitations and rollback instructions;
+- evidence links and human approvals required.
+
+A green test suite on another SHA, a successful build without runtime tests, or a Draft PR is not proof of production readiness.
+
+## Phased implementation
+
+1. Read-only repository inventory and tool/permission matrix.
+2. Threat model, prompt-injection tests, authorization contract and kill switch.
+3. Minimal read-only agent prototype and deterministic report format.
+4. Isolated sandbox branch editing with policy-enforced GitHub tools.
+5. Tests, exact-head CI and Draft PR generation.
+6. Durable runtime, queue, retries, alerting, cost limits and recovery tests.
+7. Independent security review and staged activation behind a disabled-by-default feature flag.
+
+## Current implementation evidence
+
+- This document is the first architecture artifact.
+- No agent runtime, Durable Object, queue, scheduled worker, dashboard, tool adapter or alert channel has been implemented by this change.
+- No secrets, bindings, migrations, existing application code or production resources have been changed.
+- Production remains NO-GO until the independent release gates are satisfied.
