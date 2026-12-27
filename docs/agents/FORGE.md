@@ -120,13 +120,14 @@ The current implementation adds a Preview-only coordination path; it is not depl
 - `src/forge/nexus-bridge.js` exposes only `POST /api/forge/nexus/queue` and `GET /api/forge/nexus/jobs/:taskId`.
 - The bridge forwards only the existing `prochelia_session` cookie and `x-organization-id` to the private Preview service binding `NEXUS_SUPRA`; it never persists the cookie.
 - NEXUS independently validates the session, active organization and OWNER membership.
-- A governed task delegates to the existing NEXUS specialists `engineering` (ENGINEERING), `cyber` (SECURITY), and `auditor` (independent review), with MEDIUM risk. NEXUS's own queue and multi-agent reconciliation remain responsible for their advisory reports.
+- A governed task delegates to the existing NEXUS specialists `engineering` (ENGINEERING) and `cyber` (SECURITY), with MEDIUM risk. FORGE waits until both reports are available before enqueueing `auditor` (independent review), matching NEXUS's `AUDIT_REPORTS_REQUIRED` gate. NEXUS's own queue and multi-agent reconciliation remain responsible for their advisory reports.
 - The task ID is derived from organization + caller idempotency key. Repeated submissions can resume missing specialist enqueues without creating duplicate NEXUS jobs.
 - A result is marked `ADVISORY_READY` only after all three reports are available and NEXUS reconciliation succeeds. Conflicts or missing reports remain blocked/partial.
 - All responses explicitly declare `execution_enabled=false`; no GitHub write, merge, deploy, D1 mutation or financial operation is exposed.
 
 ### Preview-only deployment configuration
-- `scripts/generate-preview-wrangler-config.mjs` now adds the `FORGE_RUNTIME` SQLite Durable Object binding, migration tag `forge-runtime-v1`, and `NEXUS_SUPRA` service binding to `belybuz-nexus-supra-preview`.
+- `src/forge-preview-entry.js` is the Preview-only entrypoint that exports `ForgeRuntime`; Production continues to use `src/index.js`, avoiding the Cloudflare-only module import in Node-based tests.
+- `scripts/generate-preview-wrangler-config.mjs` now sets that Preview entrypoint and adds the `FORGE_RUNTIME` SQLite Durable Object binding, migration tag `forge-runtime-v1`, and `NEXUS_SUPRA` service binding to `belybuz-nexus-supra-preview`.
 - The production `wrangler.jsonc` is deliberately unchanged and has neither binding nor migration.
 - The Preview deployment workflow remains manual and requires the existing explicit confirmation. No Preview deployment or remote Durable Object migration has been executed by this change.
 
