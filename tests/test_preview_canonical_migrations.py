@@ -37,6 +37,7 @@ EXPECTED = [
     "0030_home_services_consent_insert_guard.sql",
     "0031_data_export_jobs.sql",
     "0032_repair_organizations_status_index.sql",
+    "0033_user_language_preference.sql",
 ]
 
 actual = sorted(path.name for path in MIGRATIONS.glob("*.sql"))
@@ -53,6 +54,34 @@ for name in EXPECTED:
 assert "organization_resource_links" in {
     row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
 }
+
+# Existing and newly-created accounts default to French; language values are
+# stored per user and never inherited from an organization or another account.
+user_language_columns = {
+    row[1]: row for row in db.execute('PRAGMA table_info("users")')
+}
+assert user_language_columns["preferred_language"][3] == 1
+assert user_language_columns["preferred_language"][4] == "'fr'"
+db.execute(
+    """INSERT INTO users (id, role, email, first_name, last_name, password_hash)
+       VALUES ('language-pref-test', 'CLIENT', 'language-pref@example.invalid', 'Test', 'Language', 'TEST_ONLY')"""
+)
+assert db.execute(
+    "SELECT preferred_language FROM users WHERE id='language-pref-test'"
+).fetchone()[0] == "fr"
+db.execute(
+    "UPDATE users SET preferred_language='kab' WHERE id='language-pref-test'"
+)
+assert db.execute(
+    "SELECT preferred_language FROM users WHERE id='language-pref-test'"
+).fetchone()[0] == "kab"
+try:
+    db.execute(
+        "UPDATE users SET preferred_language='INVALID-LANGUAGE-CODE' WHERE id='language-pref-test'"
+    )
+    raise AssertionError("Oversized language codes must be rejected by the schema.")
+except sqlite3.IntegrityError:
+    pass
 assert {
     row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")
 } >= {"idx_org_resource_links_org", "idx_org_resource_links_resource", "idx_organizations_status"}
