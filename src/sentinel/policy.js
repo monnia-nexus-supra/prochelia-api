@@ -37,7 +37,7 @@ const CATEGORIES = new Set([
   "PRIVACY", "DATA_RETENTION", "COMPLIANCE_GAP", "FRAUD_SIGNAL"
 ]);
 const SECRET_OR_PERSONAL_PATTERN =
-  /(?:Bearer\s+[A-Za-z0-9._~+\/-]{16,}|(?:api[_-]?key|password|secret|token|private[_-]?key)\s*[:=]\s*\S{8,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b\d{10,}\b)/i;
+  /(?:Bearer\\s+[A-Za-z0-9._~+\\/-]{16,}|(?:api[_-]?key|password|secret|token|private[_-]?key)\\s*[:=]\\s*\\S{8,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{10,}\\b|(?<!\\w)\\+?\\d(?:[\\s().-]*\\d){9,}(?!\\w))/i;
 
 function deny(reason) {
   return Object.freeze({ allowed: false, mode: "DENY", reason });
