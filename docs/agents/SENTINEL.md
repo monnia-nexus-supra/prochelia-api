@@ -42,3 +42,8 @@ Production reste NO-GO. Toute activation Preview, liaison de secrets, migration 
 ## Trusted runtime boundary for internal writes
 
 A caller-supplied `actor: "sentinel"` field is not authentication and must never authorize a finding or audit write. `evaluateSentinelAction(input, trustedContext)` now requires the private runtime adapter to supply `trustedContext.authenticatedService === "sentinel-runtime"`; the context must be constructed only after authenticating the private service invocation and must never be copied from an HTTP request. Caller-controlled `actor` fields are rejected as unexpected input. This remains a policy contract: until the private adapter exists, there is no deployed or authenticated SENTINEL writer.
+
+
+## Internal writes remain hard-disabled
+
+The policy now uses a module-private `WeakSet` of trusted runtime capabilities. No capability factory or runtime adapter is exported or present, so even a caller-supplied object claiming `authenticatedService: "sentinel-runtime"` cannot authorize a finding or audit write. Internal writes therefore remain denied until a separately reviewed private adapter is implemented and can register an authenticated capability without accepting caller-controlled identity. This is intentionally fail-closed; the current tests assert that all plain-object claims are rejected.
