@@ -365,3 +365,51 @@ test("transient first specialist enqueue failure remains retryable with the same
   assert.deepEqual(Object.keys([...runtime.jobs.values()][0].queue_ids).sort(), ["cyber", "engineering"]);
   assert.equal(calls, 3);
 });
+
+
+test("partial specialist queue ledger failure retries only the missing specialist idempotently", async () => {
+  const runtime = makeRuntime();
+  const originalRecord = runtime.recordQueueItem.bind(runtime);
+  let failCyberLedgerOnce = true;
+  runtime.recordQueueItem = async (input) => {
+    if (input.agent_id === "cyber" && failCyberLedgerOnce) {
+      failCyberLedgerOnce = false;
+      return { ok: false, error: "FORGE_RUNTIME_WRITE_FAILED" };
+    }
+    return originalRecord(input);
+  };
+  const enqueueCounts = { engineering: 0, cyber: 0 };
+  const queueIds = {
+    engineering: QUEUE_IDS.engineering,
+    cyber: QUEUE_IDS.cyber
+  };
+  const env = makeEnv(async (nexusRequest) => {
+    const body = await nexusRequest.json();
+    enqueueCounts[body.agent_id] += 1;
+    return jsonResponse({
+      ok: true, status: "QUEUED",
+      queue_id: queueIds[body.agent_id],
+      duplicate: enqueueCounts[body.agent_id] > 1
+    }, 202);
+  }, runtime);
+  const payload = { objective, idempotency_key: "partial-ledger-retry-001" };
+
+  const first = await handleForgeNexusBridge(request("/api/forge/nexus/queue", {
+    method: "POST", body: payload
+  }), env);
+  assert.equal(first.status, 503);
+  assert.equal((await first.json()).error, "FORGE_QUEUE_LEDGER_WRITE_FAILED");
+  const task = [...runtime.jobs.values()][0];
+  assert.equal(task.status, "PARTIAL");
+  assert.deepEqual(Object.keys(task.queue_ids), ["engineering"]);
+
+  const retry = await handleForgeNexusBridge(request("/api/forge/nexus/queue", {
+    method: "POST", body: payload
+  }), env);
+  const retryBody = await retry.json();
+  assert.equal(retry.status, 202);
+  assert.equal(retryBody.ok, true);
+  assert.equal(retryBody.status, "QUEUING");
+  assert.deepEqual(enqueueCounts, { engineering: 1, cyber: 2 });
+  assert.deepEqual(Object.keys([...runtime.jobs.values()][0].queue_ids).sort(), ["cyber", "engineering"]);
+});
