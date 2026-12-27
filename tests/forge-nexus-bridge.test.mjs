@@ -122,7 +122,7 @@ test("bridge rejects secrets, unsupported fields and missing Preview bindings", 
   assert.equal(noBindings.status, 503);
 });
 
-test("POST delegates ENGINEERING, CYBER and AUDITOR to NEXUS and persists only queue references", async () => {
+test("POST delegates primary ENGINEERING and CYBER specialists before the NEXUS audit gate", async () => {
   const runtime = makeRuntime();
   const seen = [];
   const env = makeEnv(async (nexusRequest) => {
@@ -149,7 +149,7 @@ test("POST delegates ENGINEERING, CYBER and AUDITOR to NEXUS and persists only q
   assert.equal(body.mode, "NEXUS_GOVERNED_ADVISORY");
   assert.equal(body.execution_enabled, false);
   assert.equal(seen.length, 2);
-  assert.deepEqual(seen.map((item) => new URL(item.url).pathname.split("/").at(-1)), ["queue", "queue", "queue"]);
+  assert.deepEqual(seen.map((item) => new URL(item.url).pathname.split("/").at(-1)), ["queue", "queue"]);
   assert.deepEqual(runtime.events.filter((item) => item.event === "queued").map((item) => item.agent),
     ["engineering", "cyber"]);
   const stored = [...runtime.jobs.values()][0];
