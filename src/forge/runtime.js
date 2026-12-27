@@ -216,6 +216,7 @@ export class ForgeRuntime extends DurableObject {
         !ORG_ID.test(input.organization_id || "") ||
         !STATUSES.has(input.status) ||
         (input.result_hash != null && !HASH.test(input.result_hash)) ||
+        (input.status !== "ADVISORY_READY" && (input.result_hash != null || input.result != null)) ||
         (input.error_code != null && !/^[A-Z0-9_]{1,80}$/.test(input.error_code))) {
       return { ok: false, error: "INVALID_FORGE_STATUS" };
     }
