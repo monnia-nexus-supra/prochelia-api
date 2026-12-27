@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleForgeNexusBridge } from "../src/forge/nexus-bridge.js";
+import { canTransitionForgeStatus } from "../src/forge/state-machine.js";
 
 const ORG = "org-preview-1";
 const COOKIE = `prochelia_session=${"s".repeat(48)}`;
@@ -49,8 +50,13 @@ function makeRuntime() {
     async recordQueueItem(input) {
       const job = jobs.get(input.task_id);
       if (!job) return { ok: false, error: "FORGE_JOB_NOT_FOUND" };
-      job.queue_ids[input.agent_id] = input.queue_id;
-      if (["engineering", "cyber", "auditor"].every((agent) => job.queue_ids[agent])) job.status = "QUEUED";
+      const queueIds = { ...job.queue_ids, [input.agent_id]: input.queue_id };
+      const nextStatus = ["engineering", "cyber", "auditor"].every((agent) => queueIds[agent]) ? "QUEUED" : "QUEUING";
+      if (!canTransitionForgeStatus(job.status, nextStatus)) {
+        return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
+      }
+      job.queue_ids = queueIds;
+      job.status = nextStatus;
       events.push({ event: "queued", agent: input.agent_id });
       return { ok: true, job: structuredClone(job) };
     },
@@ -65,6 +71,9 @@ function makeRuntime() {
     async setStatus(input) {
       const job = jobs.get(input.task_id);
       if (!job) return { ok: false };
+      if (!canTransitionForgeStatus(job.status, input.status)) {
+        return { ok: false, error: "FORGE_INVALID_STATUS_TRANSITION" };
+      }
       Object.assign(job, {
         status: input.status,
         result_hash: input.result_hash || null,
