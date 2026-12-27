@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { canTransitionForgeStatus } from "./state-machine.js";
 import { inspectAdvisoryResult, isExactAdvisoryReplay } from "./advisory-integrity.js";
+import { inspectForgeObjective } from "./objective-integrity.js";
 
 const TASK_ID = /^[a-f0-9]{64}$/;
 const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -155,6 +156,8 @@ export class ForgeRuntime extends DurableObject {
         JSON.stringify(input.domains) !== JSON.stringify(["ENGINEERING", "SECURITY"])) {
       return { ok: false, error: "INVALID_FORGE_JOB" };
     }
+    const integrity = await inspectForgeObjective(input.objective, input.objective_hash);
+    if (!integrity.ok) return { ok: false, error: integrity.reason };
 
     const existing = this.#readRow(input.task_id, input.organization_id);
     if (existing) {
