@@ -61,7 +61,7 @@ test("customer data, secrets, financial operations and production actions are al
 test("security findings are internal-only, bounded and reject sensitive content", () => {
   const valid = evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal", actor: "sentinel",
+    scope: "sentinel_internal",
     finding: {
       severity: "HIGH", category: "TENANT_ISOLATION",
       title: "Tenant boundary test missing",
@@ -69,7 +69,7 @@ test("security findings are internal-only, bounded and reject sensitive content"
       evidence_refs: ["ci-run:7568", "issue:1226"]
     }
   });
-  assert.equal(valid.allowed, true);
+  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }).reason, "TRUSTED_RUNTIME_REQUIRED");\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", actor: "sentinel", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }).reason, "UNEXPECTED_INPUT_FIELD");\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview",\n    scope: "sentinel_internal", finding: { severity: "HIGH", category: "PRIVACY",\n      title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }, { authenticatedService: "sentinel-runtime" }).allowed, true);\n  assert.equal(evaluateSentinelAction({\n    action: "record_security_finding", environment: "preview", scope: "sentinel_internal",\n    finding: { severity: "HIGH", category: "PRIVACY", title: "Test", summary: "A bounded test finding.", evidence_refs: [] }\n  }, { authenticatedService: "untrusted-caller" }).reason, "TRUSTED_RUNTIME_REQUIRED");\n  assert.equal(valid.allowed, true);
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
     scope: "sentinel_internal", actor: "sentinel",
@@ -82,7 +82,7 @@ test("security findings are internal-only, bounded and reject sensitive content"
   }).reason, "FINDING_INVALID_OR_SENSITIVE");
   assert.equal(evaluateSentinelAction({
     action: "record_security_finding", environment: "preview",
-    scope: "sentinel_internal", actor: "user",
+    scope: "sentinel_internal", actor: "sentinel",
     finding: { severity: "LOW", category: "PRIVACY", title: "x", summary: "y", evidence_refs: [] }
   }).reason, "INTERNAL_LEDGER_ONLY");
 });
