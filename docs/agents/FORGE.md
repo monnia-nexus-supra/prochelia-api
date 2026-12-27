@@ -177,3 +177,11 @@ Both `setStatus()` and `recordQueueItem()` validate transitions before writing. 
 - The V7 regression workflow includes `tests/forge-objective-integrity.test.mjs`.
 - Exact-head CI for `00e78691174c33283d4dc45271866950bf8932b7`: V7 Security #52183452689 SUCCESS (208 tests, 208 passed, 0 failed); Worker Build #52183452717 SUCCESS (syntax/config generation/Wrangler dry-run); Migration SQL #52183452687 SUCCESS.
 - The objective and advisory digest tests validate the pure integrity helpers. A real Durable Object SQLite integration test and Preview runtime acceptance test are still outstanding.
+
+
+## Durable Object SQLite integration tests
+
+- Added `tests/forge-runtime.test.mjs`, which loads the actual `ForgeRuntime` class with a minimal Cloudflare Durable Object base shim and runs its SQL operations against Node 22's isolated in-memory SQLite engine. No Cloudflare resource or remote database is contacted.
+- The integration suite verifies schema initialization, append-only audit UPDATE/DELETE triggers, objective-digest enforcement before persistence, organization-scoped reads, specialist queue idempotency/conflict rejection, exact advisory-result replay, terminal-result rewrite rejection, asynchronous concurrent completion races, alarm scheduling and expiry-event recording.
+- Exact-head CI for `7950fca2124bf568b3af9de4047353370dc5d2a8`: V7 Security #52184191670 SUCCESS (208 policy/regression tests plus 7 Durable Object SQLite integration tests; 215 total, 0 failures); Worker Build #52184191676 SUCCESS (syntax/config generation/Wrangler dry-run); Migration SQL #52184191689 SUCCESS.
+- This is an in-process SQLite integration harness for the Durable Object class, not a Cloudflare-hosted Preview runtime test. It does not validate remote DO migration, service binding authentication, production availability, or H24/7 operation.
