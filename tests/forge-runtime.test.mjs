@@ -66,7 +66,7 @@ async function createReadyJob(runtime, taskId = TASK, org = ORG) {
       task_id: taskId, organization_id: org, agent_id: agent,
       queue_id: QUEUE(agent === "engineering" ? "a" : agent === "cyber" ? "b" : "c")
     });
-    assert.equal(recorded.ok, true);
+    assert.equal(recorded.ok, true, JSON.stringify(recorded));
   }
   return created.job;
 }
@@ -113,7 +113,7 @@ test("Durable Object enforces specialist queue idempotency and rejects conflicti
   const first = await runtime.recordQueueItem({
     task_id: TASK, organization_id: ORG, agent_id: "engineering", queue_id: QUEUE("a")
   });
-  assert.equal(first.ok, true);
+  assert.equal(first.ok, true, JSON.stringify(first));
   assert.equal((await runtime.recordQueueItem({
     task_id: TASK, organization_id: ORG, agent_id: "engineering", queue_id: QUEUE("a")
   })).duplicate, true);
