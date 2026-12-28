@@ -7,6 +7,7 @@ const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8
 
 function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tenant_id: "org-a", status: "OPEN", category: "GENERAL", severity: "LOW", description: "A private case" }, { id: "case-b", tenant_id: "org-b", status: "OPEN", category: "GENERAL", severity: "LOW", description: "B private case" }]) {
   const calls = [];
+  let failOn = null;
   const DB = {
     prepare(sql) {
       const q = { sql, values: [], bind(...values) { this.values = values; return this; } };
@@ -48,6 +49,7 @@ function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tena
       };
       q.run = async () => {
         calls.push({ sql, values: q.values, op: "run" });
+        if (failOn && sql.includes(failOn)) throw new Error("FORCED_AUDIT_WRITE_FAILURE");
         if (sql.startsWith("UPDATE support_cases SET status='RESOLVED'")) {
           const [resolution, id, tenantId, expectedStatus] = q.values;
           const row = supportCases.find(item => item.id === id && item.tenant_id === tenantId);
@@ -59,9 +61,22 @@ function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tena
         return { success: true, meta: { changes: 1 } };
       };
       return q;
+    },
+    async batch(statements) {
+      const snapshot = supportCases.map(row => ({ ...row }));
+      const start = calls.length;
+      const results = [];
+      try {
+        for (const statement of statements) results.push(await statement.run());
+        return results;
+      } catch (error) {
+        supportCases.splice(0, supportCases.length, ...snapshot);
+        calls.splice(start);
+        throw error;
+      }
     }
   };
-  return { env: { DB, SUPPORT_WORKSPACE_ENABLED: "true" }, calls };
+  return { env: { DB, SUPPORT_WORKSPACE_ENABLED: "true" }, calls, setFailOn(value) { failOn = value; } };
 }
 
 const request = path => new Request("https://api.example.test" + path, {
@@ -413,4 +428,37 @@ test("concurrent state change prevents stale manager resolution", async () => {
   assert.equal((await response.json()).error, "CASE_STATE_CHANGED");
   assert.equal(cases[0].status, "CLOSED");
   assert.equal(fx.calls.some(x => x.sql.includes("INSERT INTO support_case_events")), false);
+});
+
+
+test("manager resolution batches CAS, support event and activity journal atomically", async () => {
+  const cases = [{ id: "case-a", tenant_id: "org-a", status: "OPEN", category: "GENERAL", severity: "LOW" }];
+  const fx = fixture(["org-a"], cases);
+  const response = await worker.fetch(resolveRequest("case-a"), fx.env);
+  assert.equal(response.status, 200);
+  assert.equal(cases[0].status, "RESOLVED");
+  const event = fx.calls.find(x => x.sql.includes("INSERT INTO support_case_events"));
+  const journal = fx.calls.find(x => x.sql.includes("INSERT INTO activity_journal"));
+  assert.ok(event);
+  assert.ok(journal);
+  assert.match(event.sql, /INSERT INTO support_case_events[\s\S]*SELECT[\s\S]*WHERE EXISTS/);
+  assert.match(journal.sql, /INSERT INTO activity_journal[\s\S]*SELECT[\s\S]*WHERE EXISTS/);
+});
+
+test("failed event insertion rolls back the support resolution batch", async () => {
+  const cases = [{ id: "case-a", tenant_id: "org-a", status: "OPEN", category: "GENERAL", severity: "LOW" }];
+  const fx = fixture(["org-a"], cases);
+  fx.setFailOn("INSERT INTO support_case_events");
+  const response = await worker.fetch(resolveRequest("case-a"), fx.env);
+  assert.equal(response.status, 500);
+  assert.equal(cases[0].status, "OPEN");
+});
+
+test("failed activity journal insertion rolls back the support resolution batch", async () => {
+  const cases = [{ id: "case-a", tenant_id: "org-a", status: "OPEN", category: "GENERAL", severity: "LOW" }];
+  const fx = fixture(["org-a"], cases);
+  fx.setFailOn("INSERT INTO activity_journal");
+  const response = await worker.fetch(resolveRequest("case-a"), fx.env);
+  assert.equal(response.status, 500);
+  assert.equal(cases[0].status, "OPEN");
 });
