@@ -105,6 +105,9 @@ test("manager invitation is tenant-scoped, one-time, hashed at rest, and revocab
   const idA=orgA.payload.organization.id,idB=orgB.payload.organization.id;
   const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"client@example.invalid",role:"CLIENT"}});
   assert.equal(created.response.status,201);
+  assert.equal(created.response.headers.get("cache-control"),"no-store");
+  assert.equal(created.response.headers.get("referrer-policy"),"no-referrer");
+  assert.equal(created.response.headers.get("x-content-type-options"),"nosniff");
   assert.match(created.payload.invite_token,/^[A-Za-z0-9_-]{43}$/);
   const replay=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"client@example.invalid",role:"CLIENT"}});
   assert.equal(replay.response.status,409);
