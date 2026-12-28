@@ -25,7 +25,8 @@ jobs:
       (
         github.ref == 'refs/heads/main' ||
         (github.event_name == 'workflow_dispatch' &&
-         github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226')
+         (github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
+          github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228'))
       ) &&
       (
         (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_PREVIEW_DIRECTORY_E2E') ||
