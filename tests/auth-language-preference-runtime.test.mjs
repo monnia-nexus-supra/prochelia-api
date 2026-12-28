@@ -6,7 +6,7 @@ function request(method = "PATCH", body = { language: "fr" }) {
   return new Request("https://api.example.test/api/auth/language", {
     method,
     headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: method === "GET" || method === "HEAD" || body === undefined ? undefined : JSON.stringify(body)
   });
 }
 
