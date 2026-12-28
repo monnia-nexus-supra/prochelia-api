@@ -25,7 +25,7 @@ function makeEnv({ session = null, membership = null, membershipError = false } 
                 if (sql.includes("FROM sessions s")) return session;
                 if (sql.includes("FROM organization_memberships m")) {
                   if (membershipError) throw new Error("D1 membership read unavailable");
-                  return membership;
+                  return membership?.membership_role === "OWNER" ? membership : null;
                 }
                 throw new Error("Unexpected D1 query");
               }
