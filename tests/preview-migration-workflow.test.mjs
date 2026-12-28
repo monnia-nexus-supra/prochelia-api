@@ -6,8 +6,9 @@ const workflow = await readFile(new URL("../.github/workflows/apply-preview-d1-m
 const resourceLinksMigration = await readFile(new URL("../migrations-preview-canonical/0026_organization_resource_links.sql", import.meta.url), "utf8");
 const repairMigration = await readFile(new URL("../migrations-preview-canonical/0032_repair_organizations_status_index.sql", import.meta.url), "utf8");
 
-test("Preview migration is manually gated on main only", () => {
+test("Preview migration is manually gated on main or the exact onboarding candidate branch", () => {
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
   assert.doesNotMatch(workflow, /github\.ref == 'refs\/heads\/fix\//);
   assert.match(workflow, /inputs\.confirm_preview == 'APPLY_PREVIEW_ONLY'/);
   assert.match(workflow, /EXPECTED_DB_ID:\s*e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
@@ -94,7 +95,7 @@ test("Preview post-migration verification checks identity, mission-security and 
 
 test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 35-entry canonical registry", () => {
   assert.match(workflow, /d1 migrations apply .*--remote --force --config/);
-  assert.match(workflow, /35 migrations, 29 tables, 48 indexes, 94 integrity triggers present/);
+  assert.match(workflow, /35 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
   assert.match(workflow, /all 35 migrations pending/);
   assert.match(workflow, /migrations 0026–0032 pending/);
