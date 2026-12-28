@@ -102,7 +102,7 @@ test("SENTINEL ledger rejects direct UPDATE and DELETE operations", async t => {
   await ready;
   const inserted = await request(runtime, "/internal/events", { method: "POST", body: event() });
   assert.equal(inserted.response.status, 201);
-  assert.throws(() => database.prepare("UPDATE sentinel_events SET status = 'DEGRADED' WHERE event_id = ?").run(event().event_id),
+  assert.throws(() => database.prepare("UPDATE sentinel_events SET payload_sha256 = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' WHERE event_id = ?").run(event().event_id),
     /SENTINEL_LEDGER_APPEND_ONLY/);
   assert.throws(() => database.prepare("DELETE FROM sentinel_events WHERE event_id = ?").run(event().event_id),
     /SENTINEL_LEDGER_APPEND_ONLY/);
