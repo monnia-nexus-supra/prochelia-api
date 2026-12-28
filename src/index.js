@@ -2351,7 +2351,7 @@ async function handleBase(request, env) {
     return json({ok:false,error:"METHOD_NOT_ALLOWED",version:VERSION},405,{allow:"GET, POST"});
   }
 
-  const invitationRevokeMatch = url.pathname.match(/^\\/api\\/organizations\\/invitations\\/([A-Za-z0-9_-]{1,80})\\/revoke$/);
+  const invitationRevokeMatch = url.pathname.match(/^\/api\/organizations\/invitations\/([A-Za-z0-9_-]{1,80})\/revoke$/);
   if (invitationRevokeMatch) {
     if (request.method !== "POST") return json({ok:false,error:"METHOD_NOT_ALLOWED",version:VERSION},405,{allow:"POST"});
     return revokeOrganizationInvitation(request,env,invitationRevokeMatch[1]);
