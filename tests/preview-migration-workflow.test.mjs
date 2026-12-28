@@ -46,7 +46,7 @@ test("Preview migration workflow validates the full canonical migration chain", 
     "0020_auth_login_rate_limits.sql",
     "0021_supra_audit_events.sql",
     "0022_supra_persisted_approvals.sql", "0023_organization_membership_foundation.sql",
-    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql"
+    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql", "0035_invitation_acceptance_guard_hardening.sql"
   ];
   for (const migration of expected) assert.ok(workflow.includes(`"${migration}"`), `missing canonical migration ${migration}`);
 });
@@ -98,6 +98,7 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /36 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
   assert.match(workflow, /all 36 migrations pending/);
+  assert.match(workflow, /fix\\/belybuz-invitation-guard-incremental-0035-20261228/);
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migrations 0033–0034 pending/);
   assert.match(workflow, /migrations 0034–0035 pending/);
@@ -215,7 +216,7 @@ test("Preview migration commands use only the dedicated migration-only D1 config
   assert.doesNotMatch(workflow, /Path\("wrangler\.jsonc"\)/);
 });
 
-test("all 35 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
+test("all 36 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
   const expected = [
     "0000_auth_foundation.sql", "0001_core_business_schema.sql", "0002_server_pricing.sql",
     "0003_route_address_provenance.sql", "0004_atomic_wallet_ledger.sql",
