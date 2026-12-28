@@ -2431,11 +2431,6 @@ async function handleBase(request, env) {
     return revokeOrganizationInvitation(request,env,invitationRevokeMatch[1]);
   }
 
-  if (url.pathname === "/api/auth/invitations/preview") {
-    if (request.method !== "GET") return json({ok:false,error:"METHOD_NOT_ALLOWED",version:VERSION},405,{allow:"GET"});
-    return previewOrganizationInvitation(request,env);
-  }
-
   if (url.pathname === "/api/auth/invitations/accept") {
     if (request.method !== "POST") return json({ok:false,error:"METHOD_NOT_ALLOWED",version:VERSION},405,{allow:"POST"});
     return acceptOrganizationInvitation(request,env);
