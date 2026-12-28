@@ -16,9 +16,9 @@ function makeDb({ memberships = [{ organization_id: "org-a", membership_role: "O
   return {
     calls,
     prepare(sql) {
-      return { bind(...values) { return { async all() {
+      const execute = async (values = []) => {
         calls.push({ sql, values });
-        const tableInfo = sql.match(/^PRAGMA table_info\(([^)]+)\)$/);
+        const tableInfo = sql.match(/^PRAGMA table_info\\(([^)]+)\\)$/);
         if (tableInfo) return { results: (columns[tableInfo[1]] || []).map(name => ({ name })) };
         if (sql.includes("FROM organization_memberships")) return { results: memberships };
         if (sql.includes("FROM organization_resource_links l")) {
@@ -27,7 +27,11 @@ function makeDb({ memberships = [{ organization_id: "org-a", membership_role: "O
           return { results: filtered.slice(offset, offset + limit).map(row => row.item) };
         }
         throw new Error("Unexpected directory query: " + sql);
-      } }; } };
+      };
+      return {
+        all: () => execute(),
+        bind(...values) { return { all: () => execute(values) }; }
+      };
     }
   };
 }
