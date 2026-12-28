@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       enable_client_onboarding:
-        description: "Set true only after Preview D1 migration 0034 is successfully applied"
+        description: "Set true only after Preview D1 migrations 0034 and 0035 are successfully applied"
         required: false
         type: boolean
         default: false
@@ -27,6 +27,7 @@ jobs:
         github.ref == 'refs/heads/main' ||
         github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
         github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228'
+        github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
       ) &&
       inputs.confirmation == 'DEPLOY_PREVIEW_ONLY'
     runs-on: ubuntu-latest
@@ -50,12 +51,12 @@ jobs:
           test "$CLOUDFLARE_ACCOUNT_ID" = "f2a79e9fa41566a8ec80fb24c02c60eb"
           token="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]]*Bearer[[:space:]]+//I; s/^[[:space:]]+//; s/[[:space:]]+$//')"
           test -n "$token"
-          jq -n --arg sql "SELECT COUNT(*) AS total, SUM(CASE WHEN name = '0034_organization_invitation_onboarding.sql' THEN 1 ELSE 0 END) AS invitation_migration FROM d1_migrations" '{sql:$sql,params:[]}' > "$RUNNER_TEMP/onboarding-migration-query.json"
+          jq -n --arg sql "SELECT COUNT(*) AS total, SUM(CASE WHEN name = '0034_organization_invitation_onboarding.sql' THEN 1 ELSE 0 END) AS invitation_migration, SUM(CASE WHEN name = '0035_invitation_acceptance_guard_hardening.sql' THEN 1 ELSE 0 END) AS invitation_guard_migration FROM d1_migrations" '{sql:$sql,params:[]}' > "$RUNNER_TEMP/onboarding-migration-query.json"
           payload="$(cat "$RUNNER_TEMP/onboarding-migration-query.json")"
           status="$(curl --silent --show-error --output "$RUNNER_TEMP/onboarding-migration-check.json" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/query")"
           test "$status" = "200"
-          jq -e '.success == true and .result[0].results[0].total == 35 and .result[0].results[0].invitation_migration == 1' "$RUNNER_TEMP/onboarding-migration-check.json" >/dev/null || { echo "::error::Preview D1 migration 0034 is not fully applied; onboarding remains disabled."; exit 1; }
-          echo "PASS: exact Preview D1 has all 35 canonical migrations including invitation onboarding."
+          jq -e '.success == true and .result[0].results[0].total == 36 and .result[0].results[0].invitation_migration == 1 and .result[0].results[0].invitation_guard_migration == 1' "$RUNNER_TEMP/onboarding-migration-check.json" >/dev/null || { echo "::error::Preview D1 migration 0034 is not fully applied; onboarding remains disabled."; exit 1; }
+          echo "PASS: exact Preview D1 has all 36 canonical migrations including invitation onboarding and its incremental acceptance guard."
       - name: Generate isolated Preview deployment config
         env:
           BELYBUZ_PREVIEW_ONBOARDING_ENABLED: ${{ inputs.enable_client_onboarding }}
