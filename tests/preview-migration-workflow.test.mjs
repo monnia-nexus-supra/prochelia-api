@@ -45,7 +45,7 @@ test("Preview migration workflow validates the full canonical migration chain", 
     "0020_auth_login_rate_limits.sql",
     "0021_supra_audit_events.sql",
     "0022_supra_persisted_approvals.sql", "0023_organization_membership_foundation.sql",
-    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql"
+    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitations.sql"
   ];
   for (const migration of expected) assert.ok(workflow.includes(`"${migration}"`), `missing canonical migration ${migration}`);
 });
@@ -92,13 +92,13 @@ test("Preview post-migration verification checks identity, mission-security and 
   ]) assert.ok(workflow.includes(name), `missing post-migration verification for ${name}`);
 });
 
-test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry canonical registry", () => {
+test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline, 34-entry pre-0034 baseline or 35-entry canonical registry", () => {
   assert.match(workflow, /d1 migrations apply .*--remote --force --config/);
-  assert.match(workflow, /34 migrations, 27 tables, 44 indexes, 84 integrity triggers present/);
+  assert.match(workflow, /35 migrations, 28 tables, 46 indexes, 84 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
-  assert.match(workflow, /all 34 migrations pending/);
-  assert.match(workflow, /migrations 0026–0032 pending/);
-  assert.match(workflow, /migration 0033 pending/);
+  assert.match(workflow, /all 35 migrations pending/);
+  assert.match(workflow, /migrations 0026–0034 pending/);
+  assert.match(workflow, /migrations 0033–0034 pending/);
   assert.match(workflow, /SELECT type, name, sql FROM sqlite_master ORDER BY type, name/);
   assert.match(workflow, /registry_present/);
   assert.match(workflow, /non_internal/);
@@ -316,6 +316,7 @@ test("Preview post-migration registry expects each tenant migration exactly once
     "0031_data_export_jobs.sql",
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
+    "0034_organization_invitations.sql",
   ]);
   assert.equal(new Set(names).size, names.length, "migration registry must not contain duplicate names");
 });
@@ -326,9 +327,9 @@ test("Preview post-migration verification covers Home Services evidence, consent
     "home_service_visits", "home_service_evidence", "home_service_disputes",
     "home_service_evidence_intents", "home_service_evidence_objects",
     "home_service_evidence_audit_events",
-    "data_export_jobs", "data_export_outbox", "data_export_audit_events",
+    "data_export_jobs", "data_export_outbox", "data_export_audit_events", "organization_invitations",
     "idx_home_service_evidence_scan_lease", "idx_data_export_jobs_idempotency",
-    "idx_data_export_outbox_dispatch", "idx_data_export_audit_job",
+    "idx_data_export_outbox_dispatch", "idx_data_export_audit_job", "idx_org_invitations_org_status_created", "uq_org_invitations_pending_email",
     "trg_home_service_evidence_consent_client_owner",
     "trg_home_service_evidence_consent_client_owner_insert",
     "trg_home_service_evidence_scan_lease_guard",
@@ -350,4 +351,5 @@ test("Preview repair migration restores only the missing organization status ind
   assert.match(workflow, /exact 27-entry post-0026 baseline/);
   assert.match(workflow, /0032_repair_organizations_status_index\.sql/);
   assert.match(workflow, /0033_user_language_preference\.sql/);
+  assert.match(workflow, /0034_organization_invitations\.sql/);
 });
