@@ -735,11 +735,11 @@ async function acceptOrganizationInvitation(request, env) {
       ).bind(userId,userRole,invitation.email_normalized,firstName,lastName,passwordHash,invitation.id,tokenHash,invitation.email_normalized),
       env.DB.prepare(
         "INSERT INTO organization_memberships (id,organization_id,user_id,role,status,invited_by_user_id,activated_at) SELECT ?,organization_id,?,?, 'active',invited_by_user_id,CURRENT_TIMESTAMP FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=?)"
-      ).bind(membershipId,invitation.intended_role,userId,invitation.id,tokenHash,userId,invitation.email_normalized),
+      ).bind(membershipId,userId,invitation.intended_role,invitation.id,tokenHash,userId,invitation.email_normalized),
       invitation.intended_role === "CLIENT"
         ? env.DB.prepare(
-            "INSERT INTO clients (id,user_id,tenant_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='PENDING')"
-          ).bind(profileId,userId,invitation.organization_id,invitation.organization_id,invitation.id)
+            "INSERT INTO clients (id,user_id,tenant_id) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='PENDING')"
+          ).bind(profileId,userId,invitation.organization_id,invitation.id)
         : env.DB.prepare(
             "INSERT INTO intervenants (id,user_id,tenant_id,validation_status) SELECT ?,?,?, 'pending' WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='PENDING')"
           ).bind(profileId,userId,invitation.organization_id,invitation.id),
