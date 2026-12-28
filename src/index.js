@@ -598,6 +598,21 @@ async function createOrganizationInvitation(request, env) {
         token_recoverable:false
       },409);
     }
+    // Expired links must stop occupying the one-pending-invitation slot.
+    // Record the terminal transition in the append-only audit stream before issuing a replacement.
+    const expiredInvitation = await env.DB.prepare(
+      "SELECT id FROM organization_invitations WHERE organization_id=? AND email_normalized=? AND status='PENDING' AND datetime(expires_at)<=CURRENT_TIMESTAMP LIMIT 1"
+    ).bind(tenant.organizationId,email).first();
+    if (expiredInvitation) {
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE organization_invitations SET status='EXPIRED',revoked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND organization_id=? AND status='PENDING' AND datetime(expires_at)<=CURRENT_TIMESTAMP"
+        ).bind(expiredInvitation.id,tenant.organizationId),
+        env.DB.prepare(
+          "INSERT INTO organization_invitation_events (id,invitation_id,organization_id,actor_user_id,event_type,reason_code) SELECT ?,id,organization_id,NULL,'EXPIRED','LINK_EXPIRED' FROM organization_invitations WHERE id=? AND organization_id=? AND status='EXPIRED' AND NOT EXISTS (SELECT 1 FROM organization_invitation_events WHERE invitation_id=? AND event_type='EXPIRED')"
+        ).bind(crypto.randomUUID(),expiredInvitation.id,tenant.organizationId,expiredInvitation.id)
+      ]);
+    }
     const existingInvitation = await env.DB.prepare(
       "SELECT id,status FROM organization_invitations WHERE organization_id=? AND email_normalized=? AND status='PENDING' LIMIT 1"
     ).bind(tenant.organizationId,email).first();
