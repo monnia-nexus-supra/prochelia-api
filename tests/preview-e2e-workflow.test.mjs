@@ -15,25 +15,24 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
 test("Preview E2E pins the isolated D1 and discovers the current Pages deployment dynamically", () => {
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
   assert.doesNotMatch(workflow, /PAGES_PREVIEW_COMMIT: [a-f0-9]{40}/);
-  assert.match(workflow, /deployments\\?env=preview&page=\\$page&per_page=25/);
-  assert.match(workflow, /while \\[\\[ "\\$page" -le 200 \\]\\]/);
-  assert.match(workflow, /page_count.*-eq 25/);
+  assert.ok(workflow.includes("deployments?env=preview&page=$page&per_page=25"));
+  assert.ok(workflow.includes('while [[ "$page" -le 200 ]]'));
+  assert.ok(workflow.includes('[[ "$page_count" -eq 25 ]]'));
   assert.ok(workflow.includes("belybuz/i18n-coverage-truth-20261226"));
-  assert.ok(workflow.includes("latest_stage.status == \\"success\\""));
+  assert.ok(workflow.includes('latest_stage.status == "success"'));
   assert.ok(workflow.includes("services.NEXUS_SUPRA.service == $nexus"));
   assert.ok(workflow.includes("sort_by(.created_on)"));
-  assert.match(workflow, /\\.result\\.services\\.PROCHELIA_API\\.service == \\$worker/);
-  assert.match(workflow, /PAGES_PREVIEW_URL=%s/);
+  assert.ok(workflow.includes(".result.services.PROCHELIA_API.service == $worker"));
+  assert.ok(workflow.includes("PAGES_PREVIEW_URL=%s"));
   assert.doesNotMatch(workflow, /PAGES_DEPLOYMENT_ID/);
-  assert.doesNotMatch(workflow, /\\.result\\.d1_databases\\.DB\\.id/);
+  assert.doesNotMatch(workflow, /\.result\.d1_databases\.DB\.id/);
   assert.doesNotMatch(workflow, /PREVIEW_DB_ID: 04f52830-ef5a-4f17-a640-42bbc2381bba/);
 });
 
 test("Pages deployment discovery paginates safely within Cloudflare per_page limits", () => {
-  assert.match(workflow, /per_page=25/);
-  assert.match(workflow, /page=\\$page/);
-  assert.match(workflow, /page_count.*-eq 25/);
-  assert.match(workflow, /bounded 200-page scan/);
+  assert.ok(workflow.includes("per_page=25"));
+  assert.ok(workflow.includes("page=$page"));
+  assert.ok(workflow.includes("bounded 200-page scan"));
 });
 
 test("Pages binding mismatch diagnostics expose only non-secret deployment metadata", () => {
