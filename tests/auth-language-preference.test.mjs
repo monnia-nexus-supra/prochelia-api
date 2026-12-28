@@ -79,7 +79,7 @@ test("authenticated Worker restores and persists independent language preference
   try {
     database.exec("PRAGMA foreign_keys=ON");
     const directory = new URL("../migrations-preview-canonical/", import.meta.url);
-    const files = (await readdir(directory)).filter(name => /^\\d{4}_.+\\.sql$/.test(name)).sort();
+    const files = (await readdir(directory)).filter(name => /^[0-9]{4}_.+\.sql$/.test(name)).sort();
     assert.equal(files.length, 34, "canonical Preview migration chain 0000–0033");
     for (const file of files) database.exec(await readFile(new URL(file, directory), "utf8"));
 
