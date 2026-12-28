@@ -67,6 +67,14 @@ describe("SENTINEL Durable Object on Cloudflare workerd", () => {
     const health = await call(stub, "/internal/health");
     expect(health.payload.append_only).toBe(true);
     expect(health.payload.production_enabled).toBe(false);
+    expect(Object.keys(health.payload).sort()).toEqual([
+      "append_only", "mode", "ok", "production_enabled", "service", "totals"
+    ]);
+    expect(health.payload.totals.every(row =>
+      Object.keys(row).sort().join(",") === "event_type,total"
+    )).toBe(true);
+    expect(JSON.stringify(health.payload)).not.toContain(item.event_id);
+    expect(JSON.stringify(health.payload)).not.toContain("payload_sha256");
     expect(health.payload.totals.reduce((sum, row) => sum + row.total, 0)).toBe(1);
   });
 
@@ -109,4 +117,54 @@ describe("SENTINEL Durable Object on Cloudflare workerd", () => {
     }));
     expect(oversized.status).toBe(413);
   });
+
+  it("accepts constrained security and audit events but exposes aggregate health only", async () => {
+    const stub = runtimeFor("aggregate-" + crypto.randomUUID());
+    const base = {
+      correlation_id: CORRELATION,
+      occurred_at: new Date().toISOString()
+    };
+    const finding = {
+      ...base,
+      event_id: EVENT_ID(),
+      event_type: "SECURITY_FINDING",
+      finding: {
+        severity: "HIGH",
+        category: "TENANT_ISOLATION",
+        title: "Cross-tenant authorization check blocked",
+        summary: "A synthetic Preview regression was blocked by the authorization layer.",
+        evidence_refs: ["ci-run:synthetic-01"]
+      }
+    };
+    const audit = {
+      ...base,
+      event_id: EVENT_ID(),
+      event_type: "AUDIT_EVENT",
+      details: {
+        event_name: "PREVIEW_POLICY_CHECK",
+        result: "PASS",
+        evidence_ref: "ci-run:synthetic-02"
+      }
+    };
+    expect((await call(stub, "/internal/events", { method: "POST", body: finding })).response.status).toBe(201);
+    expect((await call(stub, "/internal/events", { method: "POST", body: audit })).response.status).toBe(201);
+
+    const health = await call(stub, "/internal/health");
+    expect(health.response.status).toBe(200);
+    expect(health.payload.totals).toEqual(expect.arrayContaining([
+      { event_type: "SECURITY_FINDING", total: 1 },
+      { event_type: "AUDIT_EVENT", total: 1 }
+    ]));
+    expect(JSON.stringify(health.payload)).not.toContain(finding.finding.summary);
+    expect(JSON.stringify(health.payload)).not.toContain(finding.event_id);
+    expect(JSON.stringify(health.payload)).not.toContain(audit.event_id);
+  });
+
+  it("keeps the internal route surface narrow and rejects unsupported methods", async () => {
+    const stub = runtimeFor("surface-" + crypto.randomUUID());
+    expect((await call(stub, "/internal/unknown")).response.status).toBe(404);
+    expect((await call(stub, "/internal/health", { method: "POST", body: {} })).response.status).toBe(405);
+    expect((await call(stub, "/internal/events")).response.status).toBe(405);
+  });
+
 });
