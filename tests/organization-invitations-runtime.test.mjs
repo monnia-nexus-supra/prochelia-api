@@ -175,7 +175,9 @@ test("existing invited accounts must authenticate as the invited email and confi
   assert.equal(accepted.payload.user.id,"existing-user");
   assert.equal(accepted.payload.organization.id,organizationId);
   assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM clients WHERE user_id='existing-user'").get().n,1);
-  const wrongAccount=await call(fx.env,{token:fx.otherManagerToken,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
+  const wrongInvite=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-wrong-account-01",body:{email:"someone-else@example.invalid",role:"CLIENT"}});
+  assert.equal(wrongInvite.response.status,201);
+  const wrongAccount=await call(fx.env,{token:fx.otherManagerToken,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:wrongInvite.payload.invite_token,adult_confirmed:true}});
   assert.equal(wrongAccount.response.status,403);
 });
 
