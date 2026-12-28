@@ -141,6 +141,10 @@ test("new client and provider invitations create active tenant membership and pe
     assert.equal(accepted.response.status,201);
     assert.equal(accepted.payload.user.role,expectedUserRole);
     assert.equal(accepted.payload.organization.id,organizationId);
+    if(role==="CLIENT"){
+      const memberOrganizations=await call(fx.env,{token:accepted.response.headers.get("set-cookie")?.match(/prochelia_session=([^;]+)/)?.[1],path:"/api/organizations/mine"});
+      assert.ok(memberOrganizations.payload.organizations.some(item=>item.id===organizationId&&item.role==="CLIENT"));
+    }
     const user=fx.database.prepare("SELECT id,status FROM users WHERE lower(email)=?").get(email);
     assert.equal(user.status,"active");
     const membership=fx.database.prepare("SELECT role,status FROM organization_memberships WHERE organization_id=? AND user_id=?").get(organizationId,user.id);
@@ -172,7 +176,7 @@ test("existing invited accounts must authenticate as the invited email and confi
   assert.equal(accepted.payload.organization.id,organizationId);
   assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM clients WHERE user_id='existing-user'").get().n,1);
   const wrongAccount=await call(fx.env,{token:fx.otherManagerToken,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
-  assert.equal(wrongAccount.response.status,404);
+  assert.equal(wrongAccount.response.status,403);
 });
 
 test("onboarding stays closed outside Preview or without explicit feature flags",async t=>{
