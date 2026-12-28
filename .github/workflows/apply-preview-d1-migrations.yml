@@ -359,13 +359,13 @@ jobs:
             "idx_org_invitations_one_pending_email","idx_org_invitations_status_expiry","idx_org_invitations_inviter_created","idx_org_invitation_events_timeline",
           ])
           actual_triggers=sorted(row["name"] for row in objects if row["type"]=="trigger")
-          if actual_migrations != expected_migrations or actual_tables != expected_tables or actual_indexes != expected_indexes or len(actual_triggers) != 94:
+          if actual_migrations != expected_migrations or actual_tables != expected_tables or actual_indexes != expected_indexes or len(actual_triggers) != 95:
             print("Migrations:", actual_migrations)
             print("Tables:", actual_tables)
             print("Indexes:", actual_indexes)
             print("Triggers:", len(actual_triggers))
             raise SystemExit("::error::Preview D1 schema verification mismatch.")
-          print("PASS: 35 migrations, 29 tables, 48 indexes, 94 integrity triggers present.")
+          print("PASS: 35 migrations, 29 tables, 48 indexes, 95 integrity triggers present.")
           PY
           npx --yes wrangler@4 d1 migrations list "$EXPECTED_DB_NAME" --remote --config wrangler.preview-migrations.jsonc
 
