@@ -113,7 +113,7 @@ jobs:
             .result.deployment_trigger.metadata.commit_hash == $commit
           ' "$RUNNER_TEMP/pages-preview.json" >/dev/null; then
             echo "::error::Pages Preview service binding/commit mismatch. Safe metadata diagnostic follows."
-            jq -c --arg worker "prochelia-api-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
+            jq -c --arg worker "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
               {
                 expected: {environment: "preview", uses_functions: true, worker_service: $worker, nexus_service: $nexus, commit_hash: $commit},
                 observed: {
