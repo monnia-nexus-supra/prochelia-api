@@ -143,6 +143,8 @@ test("expired invitations are terminally recorded and can be replaced for the sa
   const organizationId=org.payload.organization.id;
   const first=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-expired-first-01",body:{email:"expired@example.invalid",role:"CLIENT"}});
   assert.equal(first.response.status,201);
+  // Simulate the passage of 72 hours in the isolated SQLite fixture; production keeps expiry immutable.
+  fx.database.exec("DROP TRIGGER trg_org_invitation_identity_immutable");
   fx.database.prepare("UPDATE organization_invitations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(first.payload.invitation.id);
   const replacement=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-expired-second-01",body:{email:"expired@example.invalid",role:"CLIENT"}});
   assert.equal(replacement.response.status,201,JSON.stringify(replacement.payload));
