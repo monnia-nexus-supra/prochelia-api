@@ -1,0 +1,187 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { createHash, randomUUID, webcrypto } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import worker from "../src/index.js";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+class SQLiteD1Statement {
+  constructor(database, sql) { this.database=database; this.sql=sql; this.values=[]; }
+  bind(...values) { this.values=values; return this; }
+  async first() { return this.database.prepare(this.sql).get(...this.values) ?? null; }
+  async all() { return {results:this.database.prepare(this.sql).all(...this.values)}; }
+  runSync() {
+    const result=this.database.prepare(this.sql).run(...this.values);
+    return {success:true,meta:{changes:Number(result.changes),last_row_id:Number(result.lastInsertRowid||0)}};
+  }
+  async run() { return this.runSync(); }
+}
+class SQLiteD1 {
+  constructor(database) { this.database=database; }
+  prepare(sql) { return new SQLiteD1Statement(this.database,sql); }
+  async batch(statements) {
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const results=statements.map(statement=>statement.runSync());
+      this.database.exec("COMMIT");
+      return results;
+    } catch(error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+
+const digest = value => createHash("sha256").update(value).digest("base64url");
+async function createDatabase() {
+  const database=new DatabaseSync(":memory:");
+  database.exec("PRAGMA foreign_keys=ON");
+  const directory=new URL("../migrations-preview-canonical/",import.meta.url);
+  const files=(await readdir(directory)).filter(name=>/^\d{4}_.+\.sql$/.test(name)).sort();
+  assert.equal(files.length,35,"canonical Preview migrations 0000–0034");
+  for(const file of files) database.exec(await readFile(new URL(file,directory),"utf8"));
+  return database;
+}
+
+async function fixture() {
+  const database=await createDatabase();
+  const env={
+    DB:new SQLiteD1(database),
+    APP_ENV:"preview",
+    BELYBUZ_CLIENT_ONBOARDING_ENABLED:"true",
+    BELYBUZ_CLIENT_ONBOARDING_ENV:"preview"
+  };
+  const managerToken=randomUUID()+randomUUID();
+  const otherManagerToken=randomUUID()+randomUUID();
+  database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES(?,?,?,?,?,?, 'active')")
+    .run("manager-a","gerante","manager-a@example.invalid","Manager","A","TEST_ONLY_NOT_AUTHENTICATABLE");
+  database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES(?,?,?,?,?,?, 'active')")
+    .run("manager-b","gerante","manager-b@example.invalid","Manager","B","TEST_ONLY_NOT_AUTHENTICATABLE");
+  database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)")
+    .run("session-manager-a","manager-a",digest(managerToken),"2099-01-01T00:00:00.000Z");
+  database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)")
+    .run("session-manager-b","manager-b",digest(otherManagerToken),"2099-01-01T00:00:00.000Z");
+  return {database,env,managerToken,otherManagerToken};
+}
+
+async function call(env,{token,path,method="GET",body,organizationId,idempotencyKey}) {
+  const headers=new Headers();
+  if(token) headers.set("cookie","prochelia_session="+token);
+  if(organizationId) headers.set("x-organization-id",organizationId);
+  if(idempotencyKey) headers.set("idempotency-key",idempotencyKey);
+  if(body!==undefined) headers.set("content-type","application/json");
+  const response=await worker.fetch(new Request("https://api.example.test"+path,{
+    method,headers,body:body===undefined?undefined:JSON.stringify(body)
+  }),env);
+  const payload=await response.json().catch(()=>({}));
+  return {response,payload};
+}
+
+test("manager creates an organization atomically and idempotently; new members can see their organization",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const body={display_name:"BELYBUZ Test Org",legal_name:"BELYBUZ Test SAS",country_code:"FR"};
+  const first=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body,idempotencyKey:"org-create-runtime-0001"});
+  assert.equal(first.response.status,201);
+  assert.equal(first.payload.organization.display_name,body.display_name);
+  const organizationId=first.payload.organization.id;
+  assert.equal(fx.database.prepare("SELECT role FROM organization_memberships WHERE organization_id=? AND user_id='manager-a'").get(organizationId).role,"OWNER");
+  const replay=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body,idempotencyKey:"org-create-runtime-0001"});
+  assert.equal(replay.response.status,200);
+  assert.equal(replay.payload.organization.id,organizationId);
+  const conflict=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{...body,display_name:"Changed"},idempotencyKey:"org-create-runtime-0001"});
+  assert.equal(conflict.response.status,409);
+  const noKey=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body});
+  assert.equal(noKey.response.status,400);
+  const mine=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/mine"});
+  assert.ok(mine.payload.organizations.some(item=>item.id===organizationId&&item.role==="OWNER"));
+});
+
+test("manager invitation is tenant-scoped, one-time, hashed at rest, and revocable",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const orgA=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Org A",country_code:"FR"},idempotencyKey:"org-create-runtime-0002"});
+  const orgB=await call(fx.env,{token:fx.otherManagerToken,path:"/api/organizations",method:"POST",body:{display_name:"Org B",country_code:"FR"},idempotencyKey:"org-create-runtime-0003"});
+  const idA=orgA.payload.organization.id,idB=orgB.payload.organization.id;
+  const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"client@example.invalid",role:"CLIENT"}});
+  assert.equal(created.response.status,201);
+  assert.match(created.payload.invite_token,/^[A-Za-z0-9_-]{43}$/);
+  const token=created.payload.invite_token;
+  const row=fx.database.prepare("SELECT token_sha256,status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id);
+  assert.equal(row.token_sha256,digest(token));
+  assert.notEqual(row.token_sha256,token);
+  const listed=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",organizationId:idA});
+  assert.equal(listed.response.status,200);
+  assert.equal(listed.payload.invitations[0].email,"client@example.invalid");
+  assert.equal("invite_token" in listed.payload.invitations[0],false);
+  const crossTenant=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idB,idempotencyKey:"invite-runtime-0002",body:{email:"other@example.invalid",role:"CLIENT"}});
+  assert.equal(crossTenant.response.status,403);
+  const invalidRole=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0003",body:{email:"owner@example.invalid",role:"OWNER"}});
+  assert.equal(invalidRole.response.status,400);
+  const revoked=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations/"+created.payload.invitation.id+"/revoke",method:"POST",organizationId:idA,body:{}});
+  assert.equal(revoked.response.status,200);
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id).status,"REVOKED");
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='REVOKED'").get(created.payload.invitation.id).n,1);
+});
+
+test("new client and provider invitations create active tenant membership and pending provider verification",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Org Onboarding",country_code:"FR"},idempotencyKey:"org-create-runtime-0004"});
+  const organizationId=org.payload.organization.id;
+  for(const [role,email,expectedUserRole,resourceType] of [
+    ["CLIENT","client-new@example.invalid","client","client"],
+    ["PROVIDER","provider-new@example.invalid","intervenant","intervenant"]
+  ]){
+    const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-"+role+"-runtime-01",body:{email,role}});
+    assert.equal(created.response.status,201);
+    const accepted=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{
+      invite_token:created.payload.invite_token,adult_confirmed:true,first_name:"New",last_name:role,
+      password:"StrongPassword!123"
+    }});
+    assert.equal(accepted.response.status,201);
+    assert.equal(accepted.payload.user.role,expectedUserRole);
+    assert.equal(accepted.payload.organization.id,organizationId);
+    const user=fx.database.prepare("SELECT id,status FROM users WHERE lower(email)=?").get(email);
+    assert.equal(user.status,"active");
+    const membership=fx.database.prepare("SELECT role,status FROM organization_memberships WHERE organization_id=? AND user_id=?").get(organizationId,user.id);
+    assert.equal(membership.role,role);
+    assert.equal(membership.status,"active");
+    const link=fx.database.prepare("SELECT resource_type,status FROM organization_resource_links WHERE organization_id=? AND resource_type=?").get(organizationId,resourceType);
+    assert.equal(link.status,"active");
+    if(role==="PROVIDER"){
+      assert.equal(fx.database.prepare("SELECT validation_status FROM intervenants WHERE user_id=?").get(user.id).validation_status,"pending");
+    }
+    const replay=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
+    assert.equal(replay.response.status,404);
+  }
+});
+
+test("existing invited accounts must authenticate as the invited email and confirm adulthood",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Existing Account Org",country_code:"FR"},idempotencyKey:"org-create-runtime-0005"});
+  const organizationId=org.payload.organization.id;
+  const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-existing-runtime-01",body:{email:"existing@example.invalid",role:"CLIENT"}});
+  assert.equal(created.response.status,201);
+  const token=randomUUID()+randomUUID();
+  fx.database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES('existing-user','client','existing@example.invalid','Existing','User','TEST_ONLY_NOT_AUTHENTICATABLE','active')").run();
+  fx.database.prepare("INSERT INTO clients(id,user_id,tenant_id) VALUES('existing-client-profile','existing-user',?)").run(organizationId);
+  fx.database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('existing-session','existing-user',?,?)").run(digest(token),"2099-01-01T00:00:00.000Z");
+  const accepted=await call(fx.env,{token,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
+  assert.equal(accepted.response.status,200);
+  assert.equal(accepted.payload.user.id,"existing-user");
+  assert.equal(accepted.payload.organization.id,organizationId);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM clients WHERE user_id='existing-user'").get().n,1);
+  const wrongAccount=await call(fx.env,{token:fx.otherManagerToken,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
+  assert.equal(wrongAccount.response.status,404);
+});
+
+test("onboarding stays closed outside Preview or without explicit feature flags",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const body={display_name:"Closed",country_code:"FR"};
+  const disabled={...fx.env,BELYBUZ_CLIENT_ONBOARDING_ENABLED:"false"};
+  const response=await call(disabled,{token:fx.managerToken,path:"/api/organizations",method:"POST",body,idempotencyKey:"org-create-runtime-closed"});
+  assert.equal(response.response.status,503);
+  const production={...fx.env,APP_ENV:"production"};
+  const prod=await call(production,{token:fx.managerToken,path:"/api/organizations",method:"POST",body,idempotencyKey:"org-create-runtime-prod"});
+  assert.equal(prod.response.status,503);
+});
