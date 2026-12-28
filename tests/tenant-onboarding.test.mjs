@@ -67,7 +67,7 @@ test("invitation acceptance requires an adult declaration and creates the user, 
           id:"invite-1",organization_id:"org-1",email:"new@example.test",role:"CLIENT",
           invited_by_user_id:"owner-1",display_name:"Organisation test"
         }:null
-      };}},
+      };}}},
       async batch(statements){batchSql=statements.map(s=>s.sql);return statements.map(()=>({meta:{changes:1}}));}
     }
   };
