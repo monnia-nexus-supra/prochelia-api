@@ -9,7 +9,7 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
   assert.match(workflow, /RUN_PREVIEW_DIRECTORY_E2E/);
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main' \|\|\s*github\.ref == 'refs\/heads\/fix\/belybuz-preview-e2e-discover-current-pages-20261228'/);
 });
 
 test("Preview E2E pins the isolated D1 and discovers the current Pages deployment dynamically", () => {
