@@ -138,7 +138,7 @@ test("new client and provider invitations create active tenant membership and pe
       invite_token:created.payload.invite_token,adult_confirmed:true,first_name:"New",last_name:role,
       password:"StrongPassword!123"
     }});
-    assert.equal(accepted.response.status,201);
+    assert.equal(accepted.response.status,201,JSON.stringify({error:accepted.payload.error,version:accepted.payload.version}));
     assert.equal(accepted.payload.user.role,expectedUserRole);
     assert.equal(accepted.payload.organization.id,organizationId);
     if(role==="CLIENT"){
