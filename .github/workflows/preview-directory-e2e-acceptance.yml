@@ -385,27 +385,15 @@ jobs:
               disabledOnboarding.payload.error !== 'API_ROUTE_NOT_ENABLED') {
             throw new Error('Pages BFF did not fail closed while client onboarding is disabled');
           }
-          const missingInviteKey = await postAt(
-            pages, '/api/organizations/invitations', manager, prefix + 'organization',
-            { email: 'e2e+' + process.env.GITHUB_RUN_ID + '-no-key@example.test', role: 'CLIENT' }
-          );
-          if (missingInviteKey.response.status !== 400 || missingInviteKey.payload.error !== 'IDEMPOTENCY_KEY_REQUIRED') {
-            throw new Error('Pages BFF did not reach the enabled invitation API missing-key guard');
-          }
-          const invalidInviteRole = await postAt(
-            pages, '/api/organizations/invitations', manager, prefix + 'organization',
-            { email: 'e2e+' + process.env.GITHUB_RUN_ID + '-invalid-role@example.test', role: 'OWNER' },
-            { 'idempotency-key': 'e2e-invite-' + process.env.GITHUB_RUN_ID }
-          );
-          if (invalidInviteRole.response.status !== 400 || invalidInviteRole.payload.error !== 'INVALID_ORGANIZATION_INVITATION') {
-            throw new Error('Pages BFF did not forward the invitation idempotency key to the API');
-          }
-          const invalidInviteToken = await postAt(
+          // With onboarding disabled, invitation create/accept routes are expected to fail closed.
+          // Do not run enabled-only validation assertions in this locked Preview acceptance pass.
+          const blockedInviteAccept = await postAt(
             pages, '/api/auth/invitations/accept', null, null,
             { invite_token: 'A'.repeat(43), adult_confirmed: true }
           );
-          if (invalidInviteToken.response.status !== 404 || invalidInviteToken.payload.error !== 'INVITATION_INVALID_OR_EXPIRED') {
-            throw new Error('Pages BFF did not reach the invitation acceptance endpoint');
+          if (blockedInviteAccept.response.status !== 503 ||
+              blockedInviteAccept.payload.error !== 'API_ROUTE_NOT_ENABLED') {
+            throw new Error('Pages BFF did not keep invitation acceptance closed while onboarding is disabled');
           }
           await expectStatusAt(pages, '/api/clients', null, 401);
           await expectStatusAt(pages, '/api/intervenants', null, 401);
