@@ -181,6 +181,42 @@ test("existing invited accounts must authenticate as the invited email and confi
   assert.equal(wrongAccount.response.status,403);
 });
 
+
+test("invitation list and revoke are restricted to OWNER and MANAGER memberships",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"RBAC Org",country_code:"FR"},idempotencyKey:"org-create-rbac-0001"});
+  const organizationId=org.payload.organization.id;
+  const invitation=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-rbac-0001",body:{email:"rbac@example.invalid",role:"CLIENT"}});
+  assert.equal(invitation.response.status,201);
+  const memberToken=randomUUID()+randomUUID();
+  fx.database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES('ordinary-member','client','member@example.invalid','Ordinary','Member','TEST_ONLY_NOT_AUTHENTICATABLE','active')").run();
+  fx.database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('session-member','ordinary-member',?,?)").run(digest(memberToken),"2099-01-01T00:00:00.000Z");
+  fx.database.prepare("INSERT INTO organization_memberships(id,organization_id,user_id,role,status,invited_by_user_id,activated_at) VALUES('member-link',?,'ordinary-member','CLIENT','active','manager-a',CURRENT_TIMESTAMP)").run(organizationId);
+  const listed=await call(fx.env,{token:memberToken,path:"/api/organizations/invitations",organizationId});
+  assert.equal(listed.response.status,403);
+  const revoked=await call(fx.env,{token:memberToken,path:"/api/organizations/invitations/"+invitation.payload.invitation.id+"/revoke",method:"POST",organizationId,body:{}});
+  assert.equal(revoked.response.status,403);
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(invitation.payload.invitation.id).status,"PENDING");
+});
+
+test("acceptance trigger enforces provider role mapping and active inviter at commit time",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Provider Trigger Org",country_code:"FR"},idempotencyKey:"org-create-trigger-0001"});
+  const organizationId=org.payload.organization.id;
+  const provider=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-provider-trigger-01",body:{email:"provider-trigger@example.invalid",role:"PROVIDER"}});
+  assert.equal(provider.response.status,201);
+  const acceptedProvider=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:provider.payload.invite_token,adult_confirmed:true,first_name:"Provider",last_name:"Test",password:"StrongPassword!123"}});
+  assert.equal(acceptedProvider.response.status,201);
+  assert.equal(fx.database.prepare("SELECT role FROM users WHERE email='provider-trigger@example.invalid'").get().role,"intervenant");
+
+  const revoked=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-revoked-trigger-01",body:{email:"revoked-trigger@example.invalid",role:"CLIENT"}});
+  assert.equal(revoked.response.status,201);
+  fx.database.prepare("UPDATE organization_memberships SET status='revoked',revoked_at=CURRENT_TIMESTAMP WHERE organization_id=? AND user_id='manager-a'").run(organizationId);
+  const attempt=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:revoked.payload.invite_token,adult_confirmed:true,first_name:"No",last_name:"Access",password:"StrongPassword!123"}});
+  assert.equal(attempt.response.status,404);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE email='revoked-trigger@example.invalid'").get().n,0);
+});
+
 test("onboarding stays closed outside Preview or without explicit feature flags",async t=>{
   const fx=await fixture(); t.after(()=>fx.database.close());
   const body={display_name:"Closed",country_code:"FR"};
