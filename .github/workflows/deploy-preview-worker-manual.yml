@@ -7,6 +7,11 @@ on:
         description: "Type DEPLOY_PREVIEW_ONLY to deploy the isolated Preview Worker"
         required: true
         type: string
+      enable_client_onboarding:
+        description: "Set true only after Preview D1 migration 0034 is successfully applied"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +39,25 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
+      - name: Verify Preview invitation migration before enabling onboarding
+        if: ${{ inputs.enable_client_onboarding }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = "f2a79e9fa41566a8ec80fb24c02c60eb"
+          token="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]]*Bearer[[:space:]]+//I; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+          test -n "$token"
+          payload='{"sql":"SELECT COUNT(*) AS total, SUM(CASE WHEN name = ''0034_organization_invitation_onboarding.sql'' THEN 1 ELSE 0 END) AS invitation_migration FROM d1_migrations","params":[]}'
+          status="$(curl --silent --show-error --output "$RUNNER_TEMP/onboarding-migration-check.json" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/query")"
+          test "$status" = "200"
+          jq -e '.success == true and .result[0].results[0].total == 35 and .result[0].results[0].invitation_migration == 1' "$RUNNER_TEMP/onboarding-migration-check.json" >/dev/null || { echo "::error::Preview D1 migration 0034 is not fully applied; onboarding remains disabled."; exit 1; }
+          echo "PASS: exact Preview D1 has all 35 canonical migrations including invitation onboarding."
       - name: Generate isolated Preview deployment config
+        env:
+          BELYBUZ_PREVIEW_ONBOARDING_ENABLED: ${{ inputs.enable_client_onboarding }}
         run: node scripts/generate-preview-wrangler-config.mjs
       - name: Check Worker source syntax
         run: |
