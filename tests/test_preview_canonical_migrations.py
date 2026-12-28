@@ -237,6 +237,8 @@ required = {
 
 assert required <= tables, f"Canonical migration chain missing tables: {sorted(required-tables)}"
 
+user_columns = {row[1] for row in db.execute('PRAGMA table_info("users")')}
+assert "adult_confirmed_at" in user_columns
 invitation_columns = {row[1] for row in db.execute('PRAGMA table_info("organization_invitations")')}
 assert {"id","organization_id","email_normalized","intended_role","token_sha256","status","idempotency_key","invited_by_user_id","accepted_user_id","expires_at","accepted_at","revoked_at"} <= invitation_columns
 invitation_indexes = {row[1] for row in db.execute('PRAGMA index_list("organization_invitations")')}
@@ -254,6 +256,7 @@ assert {
     "trg_org_invitation_identity_immutable",
     "trg_org_invitation_terminal",
     "trg_org_invitation_accept_requires_membership",
+    "trg_org_invitation_accept_requires_confirmed_linked_profile",
     "trg_org_invitation_email_matches_user",
     "trg_org_invitation_event_actor_scope",
     "trg_org_invitation_events_no_update",
@@ -482,8 +485,8 @@ except sqlite3.IntegrityError:
     pass
 
 db.execute(
-    """INSERT INTO users (id,role,email,first_name,last_name,password_hash,status)
-       VALUES ('invited-client','client','new-client@example.invalid','New','Client','TEST_ONLY_NOT_AUTHENTICATABLE','active')"""
+    """INSERT INTO users (id,role,email,first_name,last_name,password_hash,status,adult_confirmed_at)
+       VALUES ('invited-client','client','new-client@example.invalid','New','Client','TEST_ONLY_NOT_AUTHENTICATABLE','active',CURRENT_TIMESTAMP)"""
 )
 db.execute(
     """INSERT INTO organization_memberships
