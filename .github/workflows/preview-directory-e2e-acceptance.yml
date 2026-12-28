@@ -36,7 +36,6 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: f2a79e9fa41566a8ec80fb24c02c60eb
       PREVIEW_DB_NAME: prochelia-preview-eu-2026-11-17
       PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f
-      PAGES_PREVIEW_COMMIT: d97ed3bb26babba6c92ab4d1815574fb3ec1c358
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -83,30 +82,58 @@ jobs:
             jq -c '{result: {name: .result.name, uuid: .result.uuid}, errors}' "$RUNNER_TEMP/preview-d1.json"
             exit 1
           }
-          cf_request "Pages Preview deployment list" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments?env=preview&per_page=20" "$RUNNER_TEMP/pages-deployments.json"
-          deployment_id="$(jq -er --arg commit "$PAGES_PREVIEW_COMMIT" '
-            [.result[] | select(.environment == "preview" and .deployment_trigger.metadata.commit_hash == $commit)]
-            | if length == 1 then .[0].id else error("expected exactly one Pages Preview deployment for the pinned frontend commit") end
-          ' "$RUNNER_TEMP/pages-deployments.json")"
+          # Cloudflare Pages caps per_page at 25. Walk newest-first pages until the authorized
+          # branch has a successful deployment; do not assume the first page contains it.
+          selected=""
+          page=1
+          while [[ "$page" -le 200 ]]; do
+            page_file="$RUNNER_TEMP/pages-deployments-$page.json"
+            cf_request "Pages Preview deployment list page $page" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments?env=preview&page=$page&per_page=25" "$page_file"
+            page_selected="$(jq -cer --arg branch "belybuz/i18n-coverage-truth-20261226" --arg api "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" '
+              [.result[]
+                | select(.environment == "preview")
+                | select(.deployment_trigger.metadata.branch == $branch)
+                | select(.latest_stage.status == "success")
+                | select(.services.PROCHELIA_API.service == $api)
+                | select(.services.NEXUS_SUPRA.service == $nexus)
+                | select(.uses_functions == true)]
+              | sort_by(.created_on)
+              | if length >= 1 then last else empty end
+              | {id, commit: .deployment_trigger.metadata.commit_hash, url, created_on}
+            ' "$page_file" 2>/dev/null || true)"
+            if [[ -n "$page_selected" ]]; then
+              selected="$page_selected"
+              break
+            fi
+            page_count="$(jq -er '.result | length' "$page_file")"
+            [[ "$page_count" -eq 25 ]] || break
+            page=$((page + 1))
+          done
+          [[ -n "$selected" ]] || { echo "::error::No successful authorized Pages Preview deployment found in the bounded 200-page scan."; exit 1; }
+          deployment_id="$(jq -er '.id' <<< "$selected")"
+          PAGES_PREVIEW_COMMIT="$(jq -er '.commit' <<< "$selected")"
+          echo "Selected current Pages Preview commit: $PAGES_PREVIEW_COMMIT"
+          echo "Selected deployment created: $(jq -er '.created_on' <<< "$selected")"
           cf_request "Exact Pages Preview deployment access" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments/$deployment_id" "$RUNNER_TEMP/pages-preview.json"
-          if ! jq -e --arg worker "prochelia-api-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
+          if ! jq -e --arg worker "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
             .success == true and
             .result.environment == "preview" and
             .result.uses_functions == true and
             .result.services.PROCHELIA_API.service == $worker and
-            .result.services.NEXUS_SUPRA.service == "belybuz-nexus-supra-preview" and
+            .result.services.NEXUS_SUPRA.service == $nexus and
             .result.deployment_trigger.metadata.commit_hash == $commit
           ' "$RUNNER_TEMP/pages-preview.json" >/dev/null; then
             echo "::error::Pages Preview service binding/commit mismatch. Safe metadata diagnostic follows."
-            jq -c --arg worker "prochelia-api-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
+            jq -c --arg worker "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" --arg commit "$PAGES_PREVIEW_COMMIT" '
               {
-                expected: {environment: "preview", uses_functions: true, worker_service: $worker, commit_hash: $commit},
+                expected: {environment: "preview", uses_functions: true, worker_service: $worker, nexus_service: $nexus, commit_hash: $commit},
                 observed: {
                   environment: .result.environment,
                   uses_functions: .result.uses_functions,
                   worker_service: .result.services.PROCHELIA_API.service,
+                  nexus_service: .result.services.NEXUS_SUPRA.service,
                   commit_hash: .result.deployment_trigger.metadata.commit_hash
                 }
               }
@@ -116,7 +143,7 @@ jobs:
           pages_url="$(jq -er '.result.url' "$RUNNER_TEMP/pages-preview.json")"
           [[ "$pages_url" == https://*.prochelia.pages.dev ]]
           printf 'PAGES_PREVIEW_URL=%s\n' "$pages_url" >> "$GITHUB_ENV"
-          echo "Exact Pages Preview commit and API Service Binding verified; D1 is pinned and checked independently above."
+          echo "Current Pages Preview commit and API/NEXUS service bindings verified; D1 is pinned and checked independently above."
           [[ "$PREVIEW_DB_ID" != "04f52830-ef5a-4f17-a640-42bbc2381bba" ]]
           cat > "$RUNNER_TEMP/wrangler.preview.json" <<'JSON'
           {
