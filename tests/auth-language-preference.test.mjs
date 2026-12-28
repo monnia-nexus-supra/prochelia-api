@@ -11,7 +11,7 @@ test("authenticated language preference supports an extensible registry of 100+ 
   assert.equal(languages.length, 171, "the API allowlist must match the 171-option frontend registry");
   assert.equal(new Set(languages).size, languages.length, "locale tags must be unique");
   for (const code of ["fr","en","ar","kab","ary","zgh","tzm","rif","shi","wo","sw","ha","yo","ig","am","so","ln","bm","ff","zu","xh"]) assert.ok(languages.includes(code), "missing " + code);
-  assert.match(source, /async function updateLanguagePreference\(request, env\)/);
+  assert.match(source, /export async function updateLanguagePreference\(request, env, resolveSession = getSessionUser\)/);
   assert.match(source, /UPDATE users SET preferred_language = \?, updated_at = CURRENT_TIMESTAMP WHERE id = \? AND status = 'active'/);
   assert.match(source, /url\.pathname === '\/api\/auth\/language'/);
   assert.match(source, /request\.method !== 'PATCH'/);
