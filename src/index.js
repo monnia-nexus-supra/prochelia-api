@@ -621,6 +621,9 @@ async function listOrganizationInvitations(request, env) {
   }
   const tenant = await resolveDirectoryTenantContext(request, env, auth.user);
   if (tenant.response) return tenant.response;
+  if (!["OWNER","MANAGER"].includes(tenant.membershipRole)) {
+    return json({ok:false,error:"INVITATION_MANAGER_REQUIRED",version:VERSION},403);
+  }
   try {
     const result = await env.DB.prepare(
       "SELECT id,email_normalized AS email,intended_role AS role,status,expires_at,created_at,accepted_at,revoked_at,CASE WHEN status='PENDING' AND datetime(expires_at)<=CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS expired FROM organization_invitations WHERE organization_id=? ORDER BY created_at DESC,id DESC LIMIT 50"
@@ -639,6 +642,9 @@ async function revokeOrganizationInvitation(request, env, invitationId) {
   }
   const tenant = await resolveDirectoryTenantContext(request, env, auth.user);
   if (tenant.response) return tenant.response;
+  if (!["OWNER","MANAGER"].includes(tenant.membershipRole)) {
+    return json({ok:false,error:"INVITATION_MANAGER_REQUIRED",version:VERSION},403);
+  }
   try {
     const results = await env.DB.batch([
       env.DB.prepare(

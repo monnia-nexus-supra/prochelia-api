@@ -264,6 +264,14 @@ assert {
     "trg_org_invitation_no_delete",
 } <= invitation_triggers
 
+acceptance_guard_sql = db.execute(
+    "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='trg_org_invitation_accept_requires_membership'"
+).fetchone()[0]
+assert "invited_by_user_id" in acceptance_guard_sql
+assert "role IN ('OWNER','MANAGER')" in acceptance_guard_sql
+assert "o.status='active'" in acceptance_guard_sql
+assert "julianday(NEW.expires_at)" in acceptance_guard_sql
+
 # Export schema is intentionally inert: migration creates durable state only;
 # no queue consumer, object storage, route, or download is activated here.
 export_columns = {row[1]: row for row in db.execute('PRAGMA table_info("data_export_jobs")')}
