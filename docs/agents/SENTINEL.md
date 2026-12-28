@@ -47,3 +47,15 @@ A caller-supplied `actor: "sentinel"` field is not authentication and must never
 ## Internal writes remain hard-disabled
 
 The policy now uses a module-private `WeakSet` of trusted runtime capabilities. No capability factory or runtime adapter is exported or present, so even a caller-supplied object claiming `authenticatedService: "sentinel-runtime"` cannot authorize a finding or audit write. Internal writes therefore remain denied until a separately reviewed private adapter is implemented and can register an authenticated capability without accepting caller-controlled identity. This is intentionally fail-closed; the current tests assert that all plain-object claims are rejected.
+
+
+## Runtime ledger candidate — 2026-12-28
+
+The branch now contains `src/sentinel/runtime.js`, a private Durable Object candidate for Preview-only internal telemetry:
+- Bearer authentication requires a separately provisioned `SENTINEL_RUNTIME_TOKEN` of at least 32 characters. Missing configuration fails closed.
+- The only accepted events are bounded heartbeat metadata, sanitized security findings, and constrained audit events.
+- Payload size is capped at 8 KiB; unknown fields, raw logs, customer payloads, secrets, and obvious personal identifiers are rejected.
+- Events are stored in a SQLite ledger with unique event IDs, payload SHA-256, idempotent exact replay, conflict rejection, and database triggers preventing UPDATE/DELETE.
+- Health output contains aggregate event counts only.
+
+The pure envelope validation tests are added to the V7 security workflow. This is still a candidate module: it is not exported by the deployed Worker entrypoint, no Durable Object binding or migration is registered, no token is provisioned, and no workerd persistence test or live Preview acceptance has been run. Therefore it is not active monitoring, alerting, or an availability guarantee. Keep Preview activation blocked until the DO test harness, binding/migration review, secret provisioning, and authenticated acceptance tests are completed.
