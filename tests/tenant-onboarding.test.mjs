@@ -87,6 +87,16 @@ test("invitation acceptance requires an adult declaration and creates the user, 
   assert.ok(batchSql.some(sql=>sql.includes("INSERT INTO sessions")));
 });
 
+test("Preview onboarding remains fail-closed until its explicit feature flag is enabled", async () => {
+  const request=new Request("https://api.test/api/organizations",{method:"POST"});
+  request.testBody={display_name:"Test",country_code:"FR"};
+  const response=await handleTenantOnboardingRoute(request,{
+    APP_ENV:"preview",BELYBUZ_CLIENT_ONBOARDING_ENABLED:"false",DB:{}
+  },{...common,getSessionUser:async()=>({user:{id:"manager-1",role:"gerante"}})});
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).error,"CLIENT_ONBOARDING_PREVIEW_ONLY");
+});
+
 test("invite acceptance rejects production and missing adult confirmation", async () => {
   const request=new Request("https://api.test/api/auth/invitations/accept",{method:"POST"});
   request.testBody={invite_token:"A".repeat(43),adult_confirmed:false};
