@@ -158,11 +158,12 @@ async function readNexusSpecialistStatus(env, organizationId, cookie, queueId, a
 }
 
 /**
- * Preview-only bridge to NEXUS SUPRA. NEXUS independently validates the
- * session, active organization and OWNER membership. Only the session cookie
- * and selected organization header are forwarded; cookies are never persisted.
+ * Preview-only bridge to NEXUS SUPRA. The API entrypoint supplies a
+ * verified canonical session and active OWNER membership before any runtime
+ * access. Only the session cookie and selected organization header are
+ * forwarded to NEXUS; cookies are never persisted in FORGE state.
  */
-export async function handleForgeNexusBridge(request, env) {
+export async function handleForgeNexusBridge(request, env, authorize) {
   const url = new URL(request.url);
   const isQueue = url.pathname === QUEUE_PATH;
   const jobMatch = url.pathname.match(JOB_PATH);
@@ -185,6 +186,27 @@ export async function handleForgeNexusBridge(request, env) {
   const organizationId = String(request.headers.get("x-organization-id") || "").trim();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(organizationId)) {
     return jsonResponse({ ok: false, error: "ACTIVE_ORGANIZATION_REQUIRED" }, 400, request, env);
+  }
+  // A cookie-shaped string is not authentication. The API entrypoint must
+  // resolve a live session and an active OWNER membership before FORGE may
+  // touch its Durable Object or return a previously stored advisory.
+  if (typeof authorize !== "function") {
+    return jsonResponse({ ok: false, error: "FORGE_AUTHORIZATION_UNAVAILABLE" }, 503, request, env);
+  }
+  let authorization;
+  try {
+    authorization = await authorize(request, organizationId);
+  } catch {
+    authorization = null;
+  }
+  if (!authorization?.ok) {
+    return jsonResponse({
+      ok: false,
+      error: authorization?.error || "FORGE_ACCESS_DENIED"
+    }, authorization?.status || 403, request, env);
+  }
+  if (authorization.organization_id !== organizationId) {
+    return jsonResponse({ ok: false, error: "FORGE_ORGANIZATION_SCOPE_MISMATCH" }, 403, request, env);
   }
   if (!env?.NEXUS_SUPRA || typeof env.NEXUS_SUPRA.fetch !== "function") {
     return jsonResponse({ ok: false, error: "NEXUS_PREVIEW_BRIDGE_UNAVAILABLE" }, 503, request, env);
