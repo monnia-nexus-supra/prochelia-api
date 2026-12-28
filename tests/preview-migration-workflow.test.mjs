@@ -93,11 +93,11 @@ test("Preview post-migration verification checks identity, mission-security and 
   ]) assert.ok(workflow.includes(name), `missing post-migration verification for ${name}`);
 });
 
-test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 35-entry canonical registry", () => {
+test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 36-entry canonical registry", () => {
   assert.match(workflow, /d1 migrations apply .*--remote --force --config/);
   assert.match(workflow, /35 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
-  assert.match(workflow, /all 35 migrations pending/);
+  assert.match(workflow, /all 36 migrations pending/);
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migrations 0033–0034 pending/);
   assert.match(workflow, /migration 0034 pending/);
@@ -327,6 +327,7 @@ test("Preview post-migration registry expects each tenant migration exactly once
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
     "0034_organization_invitation_onboarding.sql",
+    "0035_invitation_acceptance_guard_hardening.sql",
   ]);
   assert.equal(new Set(names).size, names.length, "migration registry must not contain duplicate names");
 });
