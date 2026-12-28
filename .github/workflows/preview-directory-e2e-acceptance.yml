@@ -82,22 +82,35 @@ jobs:
             jq -c '{result: {name: .result.name, uuid: .result.uuid}, errors}' "$RUNNER_TEMP/preview-d1.json"
             exit 1
           }
-          cf_request "Pages Preview deployment list" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments?env=preview&per_page=20" "$RUNNER_TEMP/pages-deployments.json"
-          # Select the newest successful Preview deployment for the authorized BELYBUZ frontend branch.
-          # Pages Preview advances independently of this API repository; never pin a stale commit.
-          selected="$(jq -cer --arg branch "belybuz/i18n-coverage-truth-20261226" --arg api "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" '
-            [.result[]
-              | select(.environment == "preview")
-              | select(.deployment_trigger.metadata.branch == $branch)
-              | select(.latest_stage.status == "success")
-              | select(.services.PROCHELIA_API.service == $api)
-              | select(.services.NEXUS_SUPRA.service == $nexus)
-              | select(.uses_functions == true)]
-            | sort_by(.created_on)
-            | if length >= 1 then last else error("no successful Pages Preview deployment with the expected branch and service bindings") end
-            | {id, commit: .deployment_trigger.metadata.commit_hash, url, created_on}
-          ' "$RUNNER_TEMP/pages-deployments.json")"
+          # Cloudflare Pages caps per_page at 25. Walk newest-first pages until the authorized
+          # branch has a successful deployment; do not assume the first page contains it.
+          selected=""
+          page=1
+          while [[ "$page" -le 200 ]]; do
+            page_file="$RUNNER_TEMP/pages-deployments-$page.json"
+            cf_request "Pages Preview deployment list page $page" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments?env=preview&page=$page&per_page=25" "$page_file"
+            page_selected="$(jq -cer --arg branch "belybuz/i18n-coverage-truth-20261226" --arg api "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" '
+              [.result[]
+                | select(.environment == "preview")
+                | select(.deployment_trigger.metadata.branch == $branch)
+                | select(.latest_stage.status == "success")
+                | select(.services.PROCHELIA_API.service == $api)
+                | select(.services.NEXUS_SUPRA.service == $nexus)
+                | select(.uses_functions == true)]
+              | sort_by(.created_on)
+              | if length >= 1 then last else empty end
+              | {id, commit: .deployment_trigger.metadata.commit_hash, url, created_on}
+            ' "$page_file" 2>/dev/null || true)"
+            if [[ -n "$page_selected" ]]; then
+              selected="$page_selected"
+              break
+            fi
+            page_count="$(jq -er '.result | length' "$page_file")"
+            [[ "$page_count" -eq 25 ]] || break
+            page=$((page + 1))
+          done
+          [[ -n "$selected" ]] || { echo "::error::No successful authorized Pages Preview deployment found in the bounded 200-page scan."; exit 1; }
           deployment_id="$(jq -er '.id' <<< "$selected")"
           PAGES_PREVIEW_COMMIT="$(jq -er '.commit' <<< "$selected")"
           echo "Selected current Pages Preview commit: $PAGES_PREVIEW_COMMIT"
