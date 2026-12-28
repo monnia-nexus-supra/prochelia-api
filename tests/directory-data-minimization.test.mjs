@@ -1,36 +1,118 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { directoryList } from "../src/index.js";
 
-const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-const start = source.indexOf("export async function directoryList(");
-const end = source.indexOf("\nexport async function homeServicesRequests(", start);
-assert.ok(start >= 0 && end > start, "directoryList implementation must exist");
-const directory = source.slice(start, end);
+const user = { id: "user-a" };
 
-test("tenant directory requires an authenticated active OWNER or MANAGER membership", () => {
-  assert.match(directory, /resolveSession\(request, env\)/);
-  assert.match(source, /m\.role IN \('OWNER','MANAGER'\)/);
-  assert.match(source, /m\.status = 'active'/);
-  assert.match(source, /o\.status = 'active'/);
+function makeDb({ memberships = [{ organization_id: "org-a", membership_role: "OWNER" }], missingTenantColumn = false, resources = [] } = {}) {
+  const calls = [];
+  const columns = {
+    clients: ["id", "user_id", "tenant_id", "city", "created_at"],
+    intervenants: ["id", "user_id", "tenant_id", "professional_status", "service_area", "validation_status", "created_at"],
+    organization_resource_links: ["organization_id", "resource_type", "resource_id", "status"],
+    users: ["id", "first_name", "last_name", "email", "status"]
+  };
+  if (missingTenantColumn) columns.clients = columns.clients.filter(column => column !== "tenant_id");
+  return {
+    calls,
+    prepare(sql) {
+      return { bind(...values) { return { async all() {
+        calls.push({ sql, values });
+        const tableInfo = sql.match(/^PRAGMA table_info\(([^)]+)\)$/);
+        if (tableInfo) return { results: (columns[tableInfo[1]] || []).map(name => ({ name })) };
+        if (sql.includes("FROM organization_memberships")) return { results: memberships };
+        if (sql.includes("FROM organization_resource_links l")) {
+          const [organizationId, resourceType, limit, offset] = values;
+          const filtered = resources.filter(row => row.organization_id === organizationId && row.resource_type === resourceType && row.status === "active");
+          return { results: filtered.slice(offset, offset + limit).map(row => row.item) };
+        }
+        throw new Error("Unexpected directory query: " + sql);
+      } }; } };
+    }
+  };
+}
+function req(path) { return new Request("https://api.example.test" + path); }
+const authenticated = async () => ({ user });
+
+test("client directory returns only the selected active organization's linked resources", async () => {
+  const db = makeDb({ resources: [
+    { organization_id: "org-a", resource_type: "client", status: "active", item: { id: "client-a", city: "Paris", email: "a@example.test" } },
+    { organization_id: "org-b", resource_type: "client", status: "active", item: { id: "client-b", city: "Lyon", email: "b@example.test" } },
+    { organization_id: "org-a", resource_type: "client", status: "revoked", item: { id: "client-old", city: "Nice", email: "old@example.test" } }
+  ] });
+  const response = await directoryList(req("/api/clients"), { DB: db }, "clients", authenticated);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.items.map(item => item.id), ["client-a"]);
+  assert.deepEqual(body.scope, { tenant_scoped: true, organization_id: "org-a" });
+  assert.equal(body.pagination.has_more, false);
+  const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
+  assert.deepEqual(query.values, ["org-a", "client", 101, 0]);
+  assert.match(query.sql, /c\.tenant_id = l\.organization_id/);
 });
 
-test("client directory returns only fields currently rendered by the frontend", () => {
-  assert.match(directory, /SELECT c\.id,c\.city,\s*u\.first_name,u\.last_name,u\.email,u\.status AS user_status/);
-  for (const field of ["c.address", "c.postal_code", "u.phone", "c.user_id"]) {
-    assert.doesNotMatch(directory, new RegExp(field.replace(".", "\\.")));
+test("intervenant directory applies the same organization boundary and minimal projection", async () => {
+  const db = makeDb({ resources: [
+    { organization_id: "org-a", resource_type: "intervenant", status: "active", item: { id: "provider-a", professional_status: "verified" } },
+    { organization_id: "org-b", resource_type: "intervenant", status: "active", item: { id: "provider-b", professional_status: "verified" } }
+  ] });
+  const response = await directoryList(req("/api/intervenants"), { DB: db }, "intervenants", authenticated);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.items.map(item => item.id), ["provider-a"]);
+  const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
+  assert.deepEqual(query.values, ["org-a", "intervenant", 101, 0]);
+  assert.match(query.sql, /i\.tenant_id = l\.organization_id/);
+  assert.doesNotMatch(query.sql, /i\.description|i\.hourly_rate|u\.phone/);
+});
+
+test("directory denies unauthenticated requests before touching D1", async () => {
+  let touched = false;
+  const response = await directoryList(req("/api/clients"), { DB: { prepare() { touched = true; throw new Error("must not query"); } } }, "clients", async () => null);
+  assert.equal(response.status, 401);
+  assert.equal(touched, false);
+});
+
+test("directory requires exactly one active OWNER or MANAGER organization", async () => {
+  for (const memberships of [[], [
+    { organization_id: "org-a", membership_role: "OWNER" },
+    { organization_id: "org-b", membership_role: "MANAGER" }
+  ]]) {
+    const db = makeDb({ memberships });
+    const response = await directoryList(req("/api/clients"), { DB: db }, "clients", authenticated);
+    assert.equal(response.status, memberships.length ? 409 : 403);
+    assert.equal(db.calls.some(call => call.sql.includes("FROM organization_resource_links l")), false);
   }
 });
 
-test("provider directory omits unused contact and commercial details", () => {
-  assert.match(directory, /SELECT i\.id,i\.professional_status,i\.service_area,i\.validation_status,\s*u\.first_name,u\.last_name,u\.email,u\.status AS user_status/);
-  for (const field of ["i.description", "i.hourly_rate", "u.phone", "i.user_id"]) {
-    assert.doesNotMatch(directory, new RegExp(field.replace(".", "\\.")));
-  }
+test("directory fails closed when tenant schema is incomplete", async () => {
+  const db = makeDb({ missingTenantColumn: true });
+  const response = await directoryList(req("/api/clients"), { DB: db }, "clients", authenticated);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.read_enabled, false);
+  assert.equal(db.calls.some(call => call.sql.includes("FROM organization_resource_links l")), false);
 });
 
-test("directory SQL remains linked to the active tenant and active resource links", () => {
-  assert.equal((directory.match(/l\.organization_id = \?/g) || []).length, 2);
-  assert.equal((directory.match(/l\.status = 'active'/g) || []).length, 2);
-  assert.equal((directory.match(/\.tenant_id = l\.organization_id/g) || []).length, 2);
+test("directory pagination is bounded and returns a stable next offset", async () => {
+  const resources = Array.from({ length: 102 }, (_, i) => ({
+    organization_id: "org-a", resource_type: "client", status: "active", item: { id: "client-" + i, city: "Paris" }
+  }));
+  const db = makeDb({ resources });
+  const response = await directoryList(req("/api/clients?offset=100"), { DB: db }, "clients", authenticated);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.items.length, 2);
+  assert.equal(body.pagination.returned, 2);
+  assert.equal(body.pagination.has_more, false);
+  assert.equal(body.pagination.next_offset, null);
+  const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
+  assert.deepEqual(query.values, ["org-a", "client", 101, 100]);
+});
+
+test("directory rejects malformed offsets without issuing resource queries", async () => {
+  const db = makeDb();
+  const response = await directoryList(req("/api/clients?offset=-1"), { DB: db }, "clients", authenticated);
+  assert.equal(response.status, 400);
+  assert.equal(db.calls.some(call => call.sql.includes("FROM organization_resource_links l")), false);
 });
