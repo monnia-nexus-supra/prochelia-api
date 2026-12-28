@@ -581,6 +581,21 @@ async function createOrganizationInvitation(request, env) {
       "SELECT display_name FROM organizations WHERE id=? AND status='active' LIMIT 1"
     ).bind(tenant.organizationId).first();
     if (!organization) return json({ok:false,error:"ORGANIZATION_NOT_ACTIVE",version:VERSION},409);
+    const existingIdempotency = await env.DB.prepare(
+      "SELECT id,email_normalized,intended_role,invited_by_user_id,status FROM organization_invitations WHERE organization_id=? AND idempotency_key=? LIMIT 1"
+    ).bind(tenant.organizationId,idempotencyKey).first();
+    if (existingIdempotency) {
+      const sameRequest = existingIdempotency.email_normalized === email &&
+        existingIdempotency.intended_role === role &&
+        existingIdempotency.invited_by_user_id === auth.user.id;
+      return json({
+        ok:false,version:VERSION,
+        error:sameRequest ? "IDEMPOTENCY_KEY_ALREADY_USED" : "IDEMPOTENCY_KEY_CONFLICT",
+        invitation_id:existingIdempotency.id,
+        status:existingIdempotency.status,
+        token_recoverable:false
+      },409);
+    }
     const existingInvitation = await env.DB.prepare(
       "SELECT id,status FROM organization_invitations WHERE organization_id=? AND email_normalized=? AND status='PENDING' LIMIT 1"
     ).bind(tenant.organizationId,email).first();
@@ -609,6 +624,21 @@ async function createOrganizationInvitation(request, env) {
       note:"Le lien est affiché une seule fois. Transmettez-le uniquement par un canal privé."
     },201);
   } catch {
+    const racedIdempotency = await env.DB.prepare(
+      "SELECT id,email_normalized,intended_role,invited_by_user_id,status FROM organization_invitations WHERE organization_id=? AND idempotency_key=? LIMIT 1"
+    ).bind(tenant.organizationId,idempotencyKey).first().catch(()=>null);
+    if (racedIdempotency) {
+      const sameRequest = racedIdempotency.email_normalized === email &&
+        racedIdempotency.intended_role === role &&
+        racedIdempotency.invited_by_user_id === auth.user.id;
+      return json({
+        ok:false,version:VERSION,
+        error:sameRequest ? "IDEMPOTENCY_KEY_ALREADY_USED" : "IDEMPOTENCY_KEY_CONFLICT",
+        invitation_id:racedIdempotency.id,
+        status:racedIdempotency.status,
+        token_recoverable:false
+      },409);
+    }
     return json({ok:false,error:"INVITATION_CREATE_FAILED",version:VERSION},503);
   }
 }
