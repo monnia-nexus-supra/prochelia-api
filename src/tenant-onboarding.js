@@ -45,10 +45,12 @@ async function createOrganization(request, env, deps) {
   }
   if (!env.DB) return deps.json({ ok:false, error:"DATABASE_UNAVAILABLE" }, 503);
   const body = await deps.readJson(request) || {};
-  const displayName = boundedText(body.display_name, 120);
-  const legalName = boundedText(body.legal_name, 160) || null;
-  const countryCode = boundedText(body.country_code || "FR", 2).toUpperCase();
-  if (displayName.length < 2 || !/^[A-Z]{2}$/.test(countryCode)) {
+  const rawDisplayName = String(body.display_name || "").trim();
+  const rawLegalName = String(body.legal_name || "").trim();
+  const displayName = boundedText(rawDisplayName, 120);
+  const legalName = boundedText(rawLegalName, 160) || null;
+  const countryCode = String(body.country_code || "FR").trim().toUpperCase();
+  if (rawDisplayName.length < 2 || rawDisplayName.length > 120 || rawLegalName.length > 160 || !/^[A-Z]{2}$/.test(countryCode)) {
     return deps.json({ ok:false, error:"INVALID_ORGANIZATION_DATA" }, 400);
   }
   const organizationId = crypto.randomUUID();
@@ -111,9 +113,13 @@ async function createInvitation(request, env, deps) {
           SELECT 1 FROM organization_invitations i
           WHERE i.organization_id=? AND i.email=? AND i.status='PENDING'
             AND julianday(i.expires_at)>julianday('now')
-        )`
+        )
+        AND (SELECT COUNT(*) FROM organization_invitations
+          WHERE organization_id=? AND invited_by_user_id=?
+            AND created_at>=datetime('now','-1 hour')) < 20`
     ).bind(invitationId, context.tenantId, email, role, tokenHash, context.auth.user.id,
-      context.tenantId, context.auth.user.id, context.tenantId, email).run();
+      context.tenantId, context.auth.user.id, context.tenantId, email,
+      context.tenantId, context.auth.user.id).run();
     if (changes(result) !== 1) return deps.json({ ok:false, error:"INVITATION_ALREADY_PENDING_OR_ACCESS_REVOKED" }, 409);
     return deps.json({
       ok:true,
