@@ -45,7 +45,7 @@ test("Preview migration workflow validates the full canonical migration chain", 
     "0020_auth_login_rate_limits.sql",
     "0021_supra_audit_events.sql",
     "0022_supra_persisted_approvals.sql", "0023_organization_membership_foundation.sql",
-    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql"
+    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql"
   ];
   for (const migration of expected) assert.ok(workflow.includes(`"${migration}"`), `missing canonical migration ${migration}`);
 });
@@ -92,11 +92,11 @@ test("Preview post-migration verification checks identity, mission-security and 
   ]) assert.ok(workflow.includes(name), `missing post-migration verification for ${name}`);
 });
 
-test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry canonical registry", () => {
+test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 35-entry canonical registry", () => {
   assert.match(workflow, /d1 migrations apply .*--remote --force --config/);
-  assert.match(workflow, /34 migrations, 27 tables, 44 indexes, 84 integrity triggers present/);
+  assert.match(workflow, /35 migrations, 29 tables, 48 indexes, 94 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
-  assert.match(workflow, /all 34 migrations pending/);
+  assert.match(workflow, /all 35 migrations pending/);
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migration 0033 pending/);
   assert.match(workflow, /SELECT type, name, sql FROM sqlite_master ORDER BY type, name/);
@@ -205,7 +205,7 @@ test("Preview migration commands use only the dedicated migration-only D1 config
   assert.doesNotMatch(workflow, /Path\("wrangler\.jsonc"\)/);
 });
 
-test("all 34 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
+test("all 35 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
   const expected = [
     "0000_auth_foundation.sql", "0001_core_business_schema.sql", "0002_server_pricing.sql",
     "0003_route_address_provenance.sql", "0004_atomic_wallet_ledger.sql",
@@ -223,7 +223,7 @@ test("all 34 canonical migrations required by the remote apply gate physically e
     "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql",
     "0027_home_services_canonical_workflow.sql", "0028_home_services_private_evidence.sql",
     "0029_home_services_scan_leases.sql", "0030_home_services_consent_insert_guard.sql",
-    "0031_data_export_jobs.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql"
+    "0031_data_export_jobs.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql"
   ];
   const actual = new Set(await readdir(new URL("../migrations-preview-canonical/", import.meta.url)));
   const missing = expected.filter(name => !actual.has(name));
@@ -316,6 +316,7 @@ test("Preview post-migration registry expects each tenant migration exactly once
     "0031_data_export_jobs.sql",
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
+    "0034_organization_invitation_onboarding.sql",
   ]);
   assert.equal(new Set(names).size, names.length, "migration registry must not contain duplicate names");
 });
@@ -337,7 +338,15 @@ test("Preview post-migration verification covers Home Services evidence, consent
     "trg_data_export_job_identity_immutable",
     "trg_data_export_audit_no_update",
     "trg_data_export_audit_no_delete",
-    "trg_data_export_job_no_delete"
+    "trg_data_export_job_no_delete",
+    "organization_invitations", "organization_invitation_events",
+    "idx_org_invitations_one_pending_email", "idx_org_invitations_status_expiry",
+    "idx_org_invitations_inviter_created", "idx_org_invitation_events_timeline",
+    "trg_org_invitation_authorized_inviter", "trg_org_invitation_initial_pending",
+    "trg_org_invitation_identity_immutable", "trg_org_invitation_terminal",
+    "trg_org_invitation_accept_requires_membership", "trg_org_invitation_email_matches_user",
+    "trg_org_invitation_event_actor_scope", "trg_org_invitation_events_no_update",
+    "trg_org_invitation_events_no_delete", "trg_org_invitation_no_delete"
   ]) assert.ok(workflow.includes(name), `missing post-migration safety verification: ${name}`);
 });
 
