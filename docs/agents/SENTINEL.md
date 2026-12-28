@@ -65,7 +65,7 @@ The pure envelope validation tests are added to the V7 security workflow. This i
 
 `tests/sentinel-runtime-do.test.mjs` now exercises the Durable Object class against Node's built-in SQLite engine and a minimal storage/context adapter. It checks bearer authentication, schema initialization, persistence across class instances sharing the same SQLite database, exact replay idempotency, conflicting event IDs, aggregate health output, append-only triggers, method/content-type validation, malformed JSON, and the 8 KiB limit.
 
-This is a deterministic SQLite adapter test, **not Cloudflare workerd or a live Durable Object acceptance test**. It improves regression coverage but does not prove Cloudflare runtime compatibility, remote persistence, binding availability, or Preview operation. A genuine workerd test remains a separate activation gate.
+This is a deterministic Node SQLite adapter test, not a Cloudflare workerd or live Durable Object acceptance test. It complements the dedicated workerd suite documented below; neither test proves active Preview binding availability, provisioned secrets, remote persistence, alert delivery, monitoring coverage, or production readiness.
 
 
 ## Cloudflare workerd test suite — 2026-12-28
