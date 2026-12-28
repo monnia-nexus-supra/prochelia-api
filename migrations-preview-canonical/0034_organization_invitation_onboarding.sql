@@ -157,7 +157,7 @@ WHEN NEW.status='ACCEPTED' AND NOT EXISTS (
   SELECT 1
     FROM users u
    WHERE u.id=NEW.accepted_user_id
-     AND u.role=lower(NEW.intended_role)
+     AND u.role=CASE WHEN NEW.intended_role='CLIENT' THEN 'client' ELSE 'intervenant' END
      AND u.status='active'
      AND u.adult_confirmed_at IS NOT NULL
      AND (
