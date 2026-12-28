@@ -2348,6 +2348,12 @@ async function handleBase(request, env) {
   }
 
 
+
+  if (url.pathname === "/api/organizations") {
+    if (request.method !== "POST") return json({ok:false,error:"METHOD_NOT_ALLOWED",version:VERSION},405,{allow:"POST"});
+    return createOrganization(request,env);
+  }
+
   if (url.pathname === "/api/organizations/invitations") {
     if (request.method === "GET") return listOrganizationInvitations(request,env);
     if (request.method === "POST") return createOrganizationInvitation(request,env);
@@ -4180,7 +4186,7 @@ async function resolveFinanceTenantContext(request, env, user) {
   try {
     const query=`SELECT o.id AS organization_id,o.status AS organization_status,m.role AS membership_role,m.status AS membership_status
       FROM organization_memberships m JOIN organizations o ON o.id=m.organization_id
-      WHERE m.user_id=? AND m.status='active' AND o.status='active' AND m.role IN ('OWNER','MANAGER','FINANCE')
+      WHERE m.user_id=? AND m.status='active' AND o.status='active' AND m.role IN ('OWNER','MANAGER','FINANCE','CLIENT','PROVIDER')
       ${requestedId?'AND o.id=?':''} ORDER BY o.id LIMIT 3`;
     const stmt=env.DB.prepare(query);
     result=requestedId?await stmt.bind(user.id,requestedId).all():await stmt.bind(user.id).all();
