@@ -9,7 +9,7 @@ const CATEGORIES = new Set([
   "PRIVACY", "DATA_RETENTION", "COMPLIANCE_GAP", "FRAUD_SIGNAL"
 ]);
 const SECRET_OR_PERSONAL_PATTERN =
-  /(?:Bearer\\s+[A-Za-z0-9._~+\\/-]{16,}|(?:api[_-]?key|password|secret|token|private[_-]?key)\\s*[:=]\\s*\\S{8,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{10,}\\b|(?<!\\w)\\+?\\d(?:[\\s().-]*\\d){9,}(?!\\w))/i;
+  /(?:Bearer\s+[A-Za-z0-9._~+\/-]{16,}|(?:api[_-]?key|password|secret|token|private[_-]?key)\s*[:=]\s*\S{8,}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b\d{10,}\b|(?<!\w)\+?\d(?:[\s().-]*\d){9,}(?!\w))/i;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -24,7 +24,7 @@ function json(body, status = 200) {
 
 function validText(value, max) {
   return typeof value === "string" && value.trim().length > 0 &&
-    value.length <= max && !/[\\u0000-\\u001f]/.test(value) &&
+    value.length <= max && !/[\u0000-\u001f]/.test(value) &&
     !SECRET_OR_PERSONAL_PATTERN.test(value);
 }
 
