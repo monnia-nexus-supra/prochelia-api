@@ -16,10 +16,10 @@ test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment 
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
   assert.doesNotMatch(workflow, /PAGES_PREVIEW_COMMIT: [a-f0-9]{40}/);
   assert.match(workflow, /deployments\?env=preview&per_page=20/);
-  assert.match(workflow, /belybuz\\/i18n-coverage-truth-20261226/);
-  assert.match(workflow, /latest_stage\\.status == "success"/);
-  assert.match(workflow, /services\\.NEXUS_SUPRA\\.service == \\$nexus/);
-  assert.match(workflow, /sort_by\\(\\.created_on\\)/);
+  assert.ok(workflow.includes("belybuz/i18n-coverage-truth-20261226"));
+  assert.ok(workflow.includes("latest_stage.status == \"success\""));
+  assert.ok(workflow.includes("services.NEXUS_SUPRA.service == $nexus"));
+  assert.ok(workflow.includes("sort_by(.created_on)"));
   assert.match(workflow, /\.result\.services\.PROCHELIA_API\.service == \$worker/);
   assert.match(workflow, /PAGES_PREVIEW_URL=%s/);
   assert.doesNotMatch(workflow, /PAGES_DEPLOYMENT_ID/);
