@@ -151,7 +151,8 @@ test("support create, event, resolve and auto-resolution writes carry tenant pre
   assert.match(source, /WHERE id=\? AND tenant_id=\?/);
   assert.match(source, /WHERE tenant_id=\? AND status=\?/);
   assert.match(source, /'SUPPORT_CASE_CREATE',[^;]+,tenantId\)/);
-  assert.match(source, /'SUPPORT_CASE_MANAGER_RESOLVE',[^;]+,a\.tenantId\)/);
+  assert.match(source, /INSERT INTO activity_journal\\(id,actor_type,actor_id,action,entity_type,entity_id,result,metadata_json,tenant_id\\)/);
+  assert.match(source, /env\\.DB\\.batch\\(statements\\)/);
   assert.match(source, /const fields='id,category,severity,status,description,created_at,resolved_at,requires_manager'/);
   assert.doesNotMatch(source, /SELECT \* FROM support_cases/);
   assert.match(source, /const verified=false/);
