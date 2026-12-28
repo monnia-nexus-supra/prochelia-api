@@ -570,10 +570,12 @@ async function createOrganizationInvitation(request, env) {
   const email = normalizeEmail(body?.email);
   const role = String(body?.role || "").trim().toUpperCase();
   const idempotencyKey = String(request.headers.get("idempotency-key") || "").trim();
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+    return json({ok:false,error:idempotencyKey ? "INVALID_IDEMPOTENCY_KEY" : "IDEMPOTENCY_KEY_REQUIRED",version:VERSION},400);
+  }
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.keys(body).some(key => !["email","role"].includes(key)) ||
-      !validEmail(email) || !["CLIENT","PROVIDER"].includes(role) ||
-      !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+      !validEmail(email) || !["CLIENT","PROVIDER"].includes(role)) {
     return json({ok:false,error:"INVALID_ORGANIZATION_INVITATION",version:VERSION},400);
   }
   try {
