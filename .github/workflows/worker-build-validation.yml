@@ -49,6 +49,7 @@ jobs:
           node --experimental-default-type=module --check src/index.js
           node --experimental-default-type=module --check src/v7.js
           node --experimental-default-type=module --check src/v7-routes.js
+          node --experimental-default-type=module --check src/tenant-onboarding.js
       - name: Test language, Preview CORS and Pages-to-Worker E2E contracts
         run: node --experimental-default-type=module --test tests/auth-language-preference.test.mjs tests/auth-language-preference-runtime.test.mjs tests/directory-data-minimization.test.mjs tests/deploy-preview-workflow.test.mjs tests/preview-e2e-workflow.test.mjs tests/tenant-onboarding.test.mjs
       - name: Lint guarded Preview deployment workflow
