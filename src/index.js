@@ -4595,7 +4595,12 @@ async function supportResolve(request,env){
       )`)
       .bind(journalId,a.role,a.auth.user.id,'SUPPORT_CASE_MANAGER_RESOLVE','support_cases',id,'RESOLVED',JSON.stringify({resolution}),a.tenantId,id,a.tenantId,resolvedAt)
   ];
-  const batchResult=await env.DB.batch(statements);
+  let batchResult;
+  try {
+    batchResult=await env.DB.batch(statements);
+  } catch {
+    return json({ok:false,error:'SUPPORT_RESOLUTION_TRANSACTION_FAILED',version:VERSION},503);
+  }
   if(Number(batchResult?.[0]?.meta?.changes||0)!==1) {
     const current=await env.DB.prepare(`SELECT id,status FROM support_cases WHERE id=? AND tenant_id=? LIMIT 1`).bind(id,a.tenantId).first();
     if(current?.status==='RESOLVED') return json({ok:true,version:VERSION,case_id:id,status:'RESOLVED',already:true});
