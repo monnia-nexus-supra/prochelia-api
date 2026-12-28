@@ -16,6 +16,10 @@ test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment 
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
   assert.doesNotMatch(workflow, /PAGES_PREVIEW_COMMIT: [a-f0-9]{40}/);
   assert.match(workflow, /deployments\?env=preview&per_page=20/);
+  assert.match(workflow, /belybuz\\/i18n-coverage-truth-20261226/);
+  assert.match(workflow, /latest_stage\\.status == "success"/);
+  assert.match(workflow, /services\\.NEXUS_SUPRA\\.service == \\$nexus/);
+  assert.match(workflow, /sort_by\\(\\.created_on\\)/);
   assert.match(workflow, /\.result\.services\.PROCHELIA_API\.service == \$worker/);
   assert.match(workflow, /PAGES_PREVIEW_URL=%s/);
   assert.doesNotMatch(workflow, /PAGES_DEPLOYMENT_ID/);
@@ -28,7 +32,7 @@ test("Pages binding mismatch diagnostics expose only non-secret deployment metad
   const start = workflow.indexOf(marker);
   assert.notEqual(start, -1, "safe mismatch diagnostic must exist");
   const block = workflow.slice(start, workflow.indexOf("exit 1", start));
-  for (const field of ["environment", "uses_functions", "worker_service", "commit_hash"]) {
+  for (const field of ["environment", "uses_functions", "worker_service", "nexus_service", "commit_hash"]) {
     assert.match(block, new RegExp(field));
   }
   assert.doesNotMatch(block, /CLOUDFLARE_API_TOKEN|Authorization|Bearer/);
