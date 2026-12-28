@@ -203,7 +203,7 @@ test("Preview migration workflow verifies every persisted approval table, index 
     "trg_org_invitation_event_actor_scope", "trg_org_invitation_events_no_update",
     "trg_org_invitation_events_no_delete", "trg_org_invitation_no_delete"
   ]) assert.ok(workflow.includes(name), `missing persisted approval schema verification: ${name}`);
-  assert.match(workflow, /len\(actual_triggers\) != 84/);
+  assert.match(workflow, /len\(actual_triggers\) != 94/);
 });
 
 test("Preview migration commands use only the dedicated migration-only D1 config", () => {
