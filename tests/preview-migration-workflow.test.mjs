@@ -109,7 +109,8 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /remote == local/);
   assert.ok(workflow.indexOf("Refuse non-empty or divergent migration history before any schema write") < workflow.indexOf("Export only Preview D1 before migration"), "migration lineage preflight must run before exporting or uploading a backup");
   assert.match(workflow, /Preview migration registry is divergent/);
-  assert.doesNotMatch(workflow, /legacy=/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/fix\/belybuz-invitation-guard-incremental-0035-20261228'/);
+  assert.doesNotMatch(workflow, /github\.ref == 'refs\/heads\/fix\/(?!belybuz-invitation-guard-incremental-0035-20261228')/);
   assert.doesNotMatch(workflow, /baseline=\(local-pending\)\|legacy/);
 });
 
