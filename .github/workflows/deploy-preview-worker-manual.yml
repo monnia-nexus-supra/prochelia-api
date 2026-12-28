@@ -20,7 +20,8 @@ jobs:
     if: >-
       (
         github.ref == 'refs/heads/main' ||
-        github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226'
+        github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
+        github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228'
       ) &&
       inputs.confirmation == 'DEPLOY_PREVIEW_ONLY'
     runs-on: ubuntu-latest
