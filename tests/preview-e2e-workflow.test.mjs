@@ -84,7 +84,9 @@ test("Preview acceptance exercises the Pages BFF and the Worker with the same sy
   assert.match(workflow, /PAGES_PREVIEW_URL/);
   assert.match(workflow, /Pages BFF and Preview Worker/);
   assert.match(workflow, /client-onboarding\/edge-status/);
-  assert.match(workflow, /BELYBUZ_CLIENT_ONBOARDING_ENABLED=false/);
+  assert.match(workflow, /onboardingEdgeBody\.enabled !== false/);
+  assert.match(workflow, /disabledOnboarding\.response\.status !== 503/);
+  assert.match(workflow, /blockedInviteAccept\.response\.status !== 503/);
   assert.match(workflow, /API_ROUTE_NOT_ENABLED/);
 });
 
