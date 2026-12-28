@@ -51,11 +51,24 @@ function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tena
         calls.push({ sql, values: q.values, op: "run" });
         if (failOn && sql.includes(failOn)) throw new Error("FORCED_AUDIT_WRITE_FAILURE");
         if (sql.startsWith("UPDATE support_cases SET status='RESOLVED'")) {
-          const [resolution, id, tenantId, expectedStatus] = q.values;
+          const [resolution, resolvedAt, id, tenantId, expectedStatus] = q.values;
           const row = supportCases.find(item => item.id === id && item.tenant_id === tenantId);
           if (!row || row.status !== expectedStatus) return { success: true, meta: { changes: 0 } };
           row.status = "RESOLVED";
           row.resolution = resolution;
+          row.resolved_at = resolvedAt;
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT INTO support_case_events")) {
+          const [, caseId, tenantId, , , , , , , resolvedAt] = q.values;
+          const row = supportCases.find(item => item.id === caseId && item.tenant_id === tenantId);
+          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) return { success: true, meta: { changes: 0 } };
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT INTO activity_journal")) {
+          const [, , , , , , , , tenantId, id, , resolvedAt] = q.values;
+          const row = supportCases.find(item => item.id === id && item.tenant_id === tenantId);
+          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) return { success: true, meta: { changes: 0 } };
           return { success: true, meta: { changes: 1 } };
         }
         return { success: true, meta: { changes: 1 } };
@@ -450,7 +463,7 @@ test("failed event insertion rolls back the support resolution batch", async () 
   const fx = fixture(["org-a"], cases);
   fx.setFailOn("INSERT INTO support_case_events");
   const response = await worker.fetch(resolveRequest("case-a"), fx.env);
-  assert.equal(response.status, 500);
+  assert.equal(response.status, 503);
   assert.equal(cases[0].status, "OPEN");
 });
 
