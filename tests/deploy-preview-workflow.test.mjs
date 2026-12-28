@@ -15,6 +15,7 @@ const runtimeSmoke = await readFile(new URL("../.github/workflows/smoke-belybuz-
 test("Preview deploy is manual and allows only main or explicitly allowlisted Preview candidate branches with exact confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /DEPLOY_PREVIEW_ONLY/);
+  assert.match(workflow, /fix\\/belybuz-invitation-guard-incremental-0035-20261228/);
   assert.match(workflow, /enable_client_onboarding:/);
   assert.match(workflow, /default: false/);
   assert.match(workflow, /Verify Preview invitation migration before enabling onboarding/);
