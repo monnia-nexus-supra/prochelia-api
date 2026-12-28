@@ -489,8 +489,9 @@ async function authStatus(request, env) {
 
 /* ============================================================
    BELYBUZ — INVITATION-ONLY CUSTOMER / PROVIDER ONBOARDING
-   Preview-only, email-delivered, one-time bearer links.
-   The raw token is never persisted, logged or returned to the inviter.
+   Preview-only, one-time bearer links for controlled pilot onboarding.
+   The raw token is returned once to an authenticated OWNER/MANAGER;
+   only its SHA-256 digest is persisted in D1.
 =============================================================== */
 function organizationInvitationsEnabled(env) {
   return String(env?.APP_ENV || "").trim().toLowerCase() === "preview" &&
@@ -603,7 +604,9 @@ async function createOrganizationInvitation(request, env) {
     return json({
       ok:true,version:VERSION,
       invitation:{id,email,role,status:"PENDING",expires_at:expiresAt},
-      invite_token:token
+      invite_token:token,
+      delivery:"MANUAL_PRIVATE_LINK",
+      note:"Le lien est affiché une seule fois. Transmettez-le uniquement par un canal privé."
     },201);
   } catch {
     return json({ok:false,error:"INVITATION_CREATE_FAILED",version:VERSION},503);
@@ -679,7 +682,7 @@ async function acceptOrganizationInvitation(request, env) {
   try {
     const tokenHash = await sha256Base64url(token);
     const invitation = await env.DB.prepare(
-      "SELECT i.id,i.organization_id,i.email_normalized,i.intended_role,o.display_name FROM organization_invitations i JOIN organizations o ON o.id=i.organization_id WHERE i.token_sha256=? AND i.status='PENDING' AND datetime(i.expires_at)>CURRENT_TIMESTAMP AND o.status='active' LIMIT 1"
+      "SELECT i.id,i.organization_id,i.email_normalized,i.intended_role,o.display_name FROM organization_invitations i JOIN organizations o ON o.id=i.organization_id WHERE i.token_sha256=? AND i.status='PENDING' AND datetime(i.expires_at)>CURRENT_TIMESTAMP AND o.status='active' AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id=i.organization_id AND m.user_id=i.invited_by_user_id AND m.status='active' AND m.role IN ('OWNER','MANAGER')) LIMIT 1"
     ).bind(tokenHash).first();
     if (!invitation) return json({ok:false,error:"INVITATION_INVALID_OR_EXPIRED",version:VERSION},404);
 
@@ -689,6 +692,10 @@ async function acceptOrganizationInvitation(request, env) {
     if (existingAccount) {
       if (normalizeEmail(auth.user.email) !== invitation.email_normalized) {
         return json({ok:false,error:"INVITATION_EMAIL_MISMATCH",version:VERSION},403);
+      }
+      const expectedGlobalRole = invitation.intended_role === "CLIENT" ? "client" : "intervenant";
+      if (String(auth.user.role || "").toLowerCase() !== expectedGlobalRole) {
+        return json({ok:false,error:"INVITATION_ROLE_MISMATCH",version:VERSION},403);
       }
       userId = auth.user.id;
       userRole = auth.user.role;
@@ -702,7 +709,7 @@ async function acceptOrganizationInvitation(request, env) {
       const profile = await env.DB.prepare(
         `SELECT id,tenant_id FROM ${profileTable} WHERE user_id=? LIMIT 1`
       ).bind(userId).first();
-      if (profile && profile.tenant_id !== invitation.organization_id) {
+      if (profile?.tenant_id && profile.tenant_id !== invitation.organization_id) {
         return json({ok:false,error:"PROFILE_ALREADY_LINKED_TO_ANOTHER_ORGANIZATION",version:VERSION},409);
       }
       profileId = profile?.id || crypto.randomUUID();
@@ -728,8 +735,12 @@ async function acceptOrganizationInvitation(request, env) {
     const statements = [];
     if (!existingAccount) {
       statements.push(env.DB.prepare(
-        "INSERT INTO users (id,role,email,first_name,last_name,password_hash,status) SELECT ?,?,?,?,?,?,'active' WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP) AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=?)"
+        "INSERT INTO users (id,role,email,first_name,last_name,password_hash,status,adult_confirmed_at) SELECT ?,?,?,?,?,?,'active',CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP) AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=?)"
       ).bind(userId,userRole,invitation.email_normalized,givenName,familyName,passwordHash,invitation.id,tokenHash,invitation.email_normalized));
+    } else {
+      statements.push(env.DB.prepare(
+        "UPDATE users SET adult_confirmed_at=COALESCE(adult_confirmed_at,CURRENT_TIMESTAMP) WHERE id=? AND lower(email)=? AND role=? AND status='active'"
+      ).bind(userId,invitation.email_normalized,invitation.intended_role === "CLIENT" ? "client" : "intervenant"));
     }
     statements.push(env.DB.prepare(
       "INSERT INTO organization_memberships (id,organization_id,user_id,role,status,invited_by_user_id,activated_at) SELECT ?,organization_id,?,?, 'active',invited_by_user_id,CURRENT_TIMESTAMP FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND NOT EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id=? AND user_id=?)"
@@ -744,7 +755,7 @@ async function acceptOrganizationInvitation(request, env) {
       ).bind(profileId,userId,invitation.organization_id,invitation.id,userId));
     }
     statements.push(env.DB.prepare(
-      "INSERT OR IGNORE INTO organization_resource_links (id,organization_id,resource_type,resource_id,status,linked_by_user_id) SELECT ?,?,?,?,'active',invited_by_user_id FROM organization_invitations WHERE id=? AND status='PENDING' AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active')"
+      "INSERT INTO organization_resource_links (id,organization_id,resource_type,resource_id,status,linked_by_user_id) SELECT ?,?,?,?,'active',invited_by_user_id FROM organization_invitations WHERE id=? AND status='PENDING' AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active') ON CONFLICT(organization_id,resource_type,resource_id) DO UPDATE SET status='active',revoked_at=NULL,linked_by_user_id=excluded.linked_by_user_id"
     ).bind(resourceLinkId,invitation.organization_id,invitation.intended_role === "CLIENT" ? "client" : "intervenant",profileId,invitation.id,membershipId,invitation.organization_id,userId));
     statements.push(env.DB.prepare(
       "UPDATE organization_invitations SET status='ACCEPTED',accepted_user_id=?,accepted_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active')"
