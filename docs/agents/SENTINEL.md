@@ -59,3 +59,10 @@ The branch now contains `src/sentinel/runtime.js`, a private Durable Object cand
 - Health output contains aggregate event counts only.
 
 The pure envelope validation tests are added to the V7 security workflow. This is still a candidate module: it is not exported by the deployed Worker entrypoint, no Durable Object binding or migration is registered, no token is provisioned, and no workerd persistence test or live Preview acceptance has been run. Therefore it is not active monitoring, alerting, or an availability guarantee. Keep Preview activation blocked until the DO test harness, binding/migration review, secret provisioning, and authenticated acceptance tests are completed.
+
+
+## Runtime ledger test coverage — 2026-12-28
+
+`tests/sentinel-runtime-do.test.mjs` now exercises the Durable Object class against Node's built-in SQLite engine and a minimal storage/context adapter. It checks bearer authentication, schema initialization, persistence across class instances sharing the same SQLite database, exact replay idempotency, conflicting event IDs, aggregate health output, append-only triggers, method/content-type validation, malformed JSON, and the 8 KiB limit.
+
+This is a deterministic SQLite adapter test, **not Cloudflare workerd or a live Durable Object acceptance test**. It improves regression coverage but does not prove Cloudflare runtime compatibility, remote persistence, binding availability, or Preview operation. A genuine workerd test remains a separate activation gate.
