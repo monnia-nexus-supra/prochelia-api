@@ -40,6 +40,7 @@ EXPECTED = [
     "0031_data_export_jobs.sql",
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
+    "0034_organization_invitations.sql",
 ]
 
 actual = sorted(path.name for path in MIGRATIONS.glob("*.sql"))
@@ -60,6 +61,9 @@ db.execute(
        VALUES ('locale-test', 'client', 'locale-test@example.invalid', 'Locale', 'Test', 'NOT_AUTHENTICATABLE')"""
 )
 assert db.execute("SELECT preferred_language FROM users WHERE id='locale-test'").fetchone()[0] == "fr"
+assert "adult_confirmed_at" in {row[1] for row in db.execute("PRAGMA table_info(users)")}
+assert "organization_invitations" in {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+assert {"idx_org_invitations_org_status_created","uq_org_invitations_pending_email"} <= {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
 api_source = (ROOT / "src" / "index.js").read_text(encoding="utf-8")
 match = re.search(r"const SUPPORTED_ACCOUNT_LANGUAGES = new Set\((\[[\s\S]*?\])\);", api_source)
 assert match, "API must define an explicit supported language allowlist"
