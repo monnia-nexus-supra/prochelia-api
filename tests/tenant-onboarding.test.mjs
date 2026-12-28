@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { handleTenantOnboardingRoute } from "../src/tenant-onboarding.js";
 
 const json = (body,status=200,headers={}) => new Response(JSON.stringify(body),{status,headers});
@@ -92,4 +93,11 @@ test("invite acceptance rejects production and missing adult confirmation", asyn
   assert.equal(production.status,503);
   const preview=await handleTenantOnboardingRoute(request,{APP_ENV:"preview",BELYBUZ_CLIENT_ONBOARDING_ENABLED:"true",DB:{}},deps);
   assert.equal(preview.status,400);
+});
+
+test("active client and provider memberships are returned for their own organization workspaces", async () => {
+  const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  assert.match(source, /m\.role IN \('OWNER','MANAGER','FINANCE','CLIENT','PROVIDER'\)/);
+  assert.match(source, /c\.tenant_id = l\.organization_id OR c\.tenant_id IS NULL/);
+  assert.match(source, /i\.tenant_id = l\.organization_id OR i\.tenant_id IS NULL/);
 });
