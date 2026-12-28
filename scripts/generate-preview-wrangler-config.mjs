@@ -21,6 +21,7 @@ const preview = {
   vars: {
     APP_ENV: "preview",
     BELYBUZ_HOME_SERVICES_ENABLED: "false",
+    BELYBUZ_CLIENT_ONBOARDING_ENABLED: "true",
     CORS_ORIGIN: [
       "https://83a36d32.prochelia.pages.dev",
       "https://c3ceec86.prochelia.pages.dev",
@@ -60,6 +61,7 @@ if (preview.name === production.name ||
     preview.r2_buckets[1].bucket_name !== expectedPreviewEvidenceBucket ||
     preview.r2_buckets[1].jurisdiction !== "eu" ||
     preview.vars.BELYBUZ_HOME_SERVICES_ENABLED !== "false" ||
+    preview.vars.BELYBUZ_CLIENT_ONBOARDING_ENABLED !== "true" ||
     !preview.vars.CORS_ORIGIN.split(",").includes("https://d8958074.prochelia.pages.dev") ||
     !preview.vars.CORS_ORIGIN.split(",").includes("https://belybuz-i18n-coverage-truth.prochelia.pages.dev")) {
   throw new Error("Preview resources are not isolated and explicitly EU-scoped");
