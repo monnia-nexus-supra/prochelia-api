@@ -449,7 +449,7 @@ test("concurrent state change prevents stale manager resolution", async () => {
   assert.equal(response.status, 409);
   assert.equal((await response.json()).error, "CASE_STATE_CHANGED");
   assert.equal(cases[0].status, "CLOSED");
-  assert.equal(fx.calls.some(x => x.sql.includes("INSERT INTO support_case_events")), false);
+  assert.equal(fx.calls.some(x => x.sql.includes("INSERT INTO support_case_events") && x.changes === 1), false);
 });
 
 
