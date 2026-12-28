@@ -21,13 +21,12 @@ function makeRuntime(database, token = TOKEN) {
   let initialized;
   const sql = {
     exec(statement, ...values) {
+      if (/^\s*SELECT\b/i.test(statement)) {
+        const rows = database.prepare(statement).all(...values);
+        return { toArray: () => rows };
+      }
       if (values.length) {
-        const query = database.prepare(statement);
-        if (/^\s*SELECT\b/i.test(statement)) {
-          const rows = query.all(...values);
-          return { toArray: () => rows };
-        }
-        const result = query.run(...values);
+        const result = database.prepare(statement).run(...values);
         return { toArray: () => [], changes: Number(result.changes) };
       }
       database.exec(statement);
