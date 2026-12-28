@@ -17,6 +17,7 @@ test("Preview deploy is manual and allows only main or explicitly allowlisted Pr
   assert.match(workflow, /DEPLOY_PREVIEW_ONLY/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
 });
 
 test("Preview deploy pins isolated Worker and Preview D1, never production", () => {
