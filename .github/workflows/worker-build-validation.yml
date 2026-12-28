@@ -5,7 +5,8 @@ on:
     paths:
       - "src/**"
       - "tests/auth-language-preference.test.mjs"
-      - "tests/auth-language-preference-runtime.test.mjs"\n      - "tests/directory-data-minimization.test.mjs"
+      - "tests/auth-language-preference-runtime.test.mjs"
+      - "tests/directory-data-minimization.test.mjs"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-preview-worker-manual.yml"
       - "scripts/generate-preview-wrangler-config.mjs"
