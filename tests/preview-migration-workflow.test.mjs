@@ -9,7 +9,7 @@ const repairMigration = await readFile(new URL("../migrations-preview-canonical/
 test("Preview migration is manually gated on main or the exact reviewed onboarding candidate branches", () => {
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
-  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/fix\\/belybuz-invitation-guard-incremental-0035-20261228'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/fix\/belybuz-invitation-guard-incremental-0035-20261228'/);
   assert.match(workflow, /inputs\.confirm_preview == 'APPLY_PREVIEW_ONLY'/);
   assert.match(workflow, /EXPECTED_DB_ID:\s*e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
 });
