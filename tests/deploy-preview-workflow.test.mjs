@@ -20,7 +20,7 @@ test("Preview deploy is manual and allows only main or explicitly allowlisted Pr
   assert.match(workflow, /default: false/);
   assert.match(workflow, /Verify Preview invitation migration before enabling onboarding/);
   assert.match(workflow, /0034_organization_invitation_onboarding\.sql/);
-  assert.match(workflow, /invitation_migration == 1/);
+  assert.match(workflow, /invitation_guard_migration == 1/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
