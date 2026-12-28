@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { updateLanguagePreference } from "../src/index.js";
 
 function makeRequest(body) {
@@ -67,4 +69,66 @@ test("language preference fails closed when migration 0033 is not yet available"
   const response = await updateLanguagePreference(makeRequest({ language: "fr" }), env, authenticated);
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error, "LANGUAGE_PREFERENCE_NOT_READY");
+});
+
+test("language preference is isolated per account on the canonical migrated SQLite schema", async () => {
+  const database = new DatabaseSync(":memory:");
+  try {
+    database.exec("PRAGMA foreign_keys=ON");
+    const directory = new URL("../migrations-preview-canonical/", import.meta.url);
+    const files = (await readdir(directory)).filter(name => /^\\d{4}_.+\\.sql$/.test(name)).sort();
+    assert.equal(files.length, 34, "canonical Preview migration chain 0000–0033");
+    for (const file of files) database.exec(await readFile(new URL(file, directory), "utf8"));
+
+    for (const id of ["language-user-a", "language-user-b"]) {
+      database.prepare(
+        "INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES(?,?,?,?,?,?, 'active')"
+      ).run(id, "client", id + "@example.invalid", "Test", id, "TEST_ONLY");
+    }
+
+    const env = {
+      DB: {
+        prepare(sql) {
+          return {
+            values: [],
+            bind(...values) { this.values = values; return this; },
+            async run() {
+              const result = database.prepare(sql).run(...this.values);
+              return { success: true, meta: { changes: Number(result.changes) } };
+            },
+            async first() {
+              return database.prepare(sql).get(...this.values) ?? null;
+            }
+          };
+        }
+      }
+    };
+    const sessions = new Map([
+      ["synthetic-session-a", "language-user-a"],
+      ["synthetic-session-b", "language-user-b"]
+    ]);
+    const resolveSession = async request => {
+      const token = request.headers.get("cookie")?.split("=").slice(1).join("=");
+      const id = sessions.get(token);
+      return id ? { user: { id } } : null;
+    };
+    const change = async (token, language) => updateLanguagePreference(
+      new Request("https://api.example.test/api/auth/language", {
+        method: "PATCH",
+        headers: { cookie: "prochelia_session=" + token, "content-type": "application/json" },
+        body: JSON.stringify({ language })
+      }),
+      env,
+      resolveSession
+    );
+
+    assert.equal(database.prepare("SELECT preferred_language FROM users WHERE id=?").get("language-user-a").preferred_language, "fr");
+    assert.equal(database.prepare("SELECT preferred_language FROM users WHERE id=?").get("language-user-b").preferred_language, "fr");
+    assert.equal((await change("synthetic-session-a", "kab")).status, 200);
+    assert.equal((await change("synthetic-session-b", "wo")).status, 200);
+    assert.equal(database.prepare("SELECT preferred_language FROM users WHERE id=?").get("language-user-a").preferred_language, "kab");
+    assert.equal(database.prepare("SELECT preferred_language FROM users WHERE id=?").get("language-user-b").preferred_language, "wo");
+  } finally {
+    database.close();
+  }
 });
