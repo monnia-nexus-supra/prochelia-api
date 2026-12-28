@@ -63,6 +63,7 @@ test("invitation acceptance requires an adult declaration and creates the user, 
     APP_ENV:"preview",BELYBUZ_CLIENT_ONBOARDING_ENABLED:"true",
     DB:{
       prepare(sql){return {sql,bind(...values){return {
+        sql,
         first:async()=>sql.includes("SELECT i.id")?{
           id:"invite-1",organization_id:"org-1",email:"new@example.test",role:"CLIENT",
           invited_by_user_id:"owner-1",display_name:"Organisation test"
