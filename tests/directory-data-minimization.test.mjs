@@ -18,7 +18,7 @@ function makeDb({ memberships = [{ organization_id: "org-a", membership_role: "O
     prepare(sql) {
       const execute = async (values = []) => {
         calls.push({ sql, values });
-        const tableInfo = sql.match(/^PRAGMA table_info\\(([^)]+)\\)$/);
+        const tableInfo = sql.match(/^PRAGMA table_info\(([^)]+)\)$/);
         if (tableInfo) return { results: (columns[tableInfo[1]] || []).map(name => ({ name })) };
         if (sql.includes("FROM organization_memberships")) return { results: memberships };
         if (sql.includes("FROM organization_resource_links l")) {
