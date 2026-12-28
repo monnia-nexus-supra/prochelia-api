@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "src/sentinel/**"
+      - "docs/agents/SENTINEL.md"
       - "src/sentinel-preview-entry.js"
       - "tests/workerd/sentinel-runtime.test.mjs"
       - "wrangler.sentinel-test.jsonc"
