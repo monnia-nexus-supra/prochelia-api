@@ -36,7 +36,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: f2a79e9fa41566a8ec80fb24c02c60eb
       PREVIEW_DB_NAME: prochelia-preview-eu-2026-11-17
       PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f
-      PAGES_PREVIEW_COMMIT: deb0a5f59892793aa513a112f392e9fc7c99fa1e
+      PAGES_PREVIEW_COMMIT: d97ed3bb26babba6c92ab4d1815574fb3ec1c358
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -96,6 +96,7 @@ jobs:
             .result.environment == "preview" and
             .result.uses_functions == true and
             .result.services.PROCHELIA_API.service == $worker and
+            .result.services.NEXUS_SUPRA.service == "belybuz-nexus-supra-preview" and
             .result.deployment_trigger.metadata.commit_hash == $commit
           ' "$RUNNER_TEMP/pages-preview.json" >/dev/null; then
             echo "::error::Pages Preview service binding/commit mismatch. Safe metadata diagnostic follows."
