@@ -179,6 +179,28 @@ async function getSessionUser(request, env) {
   return { user: safeUser(row), session_id: row.session_id, token_hash: tokenHash };
 }
 
+export async function authorizeForgeOwner(request, env, organizationId) {
+  const auth = await getSessionUser(request, env).catch(() => null);
+  if (!auth?.user?.id) {
+    return { ok:false, status:401, error:"UNAUTHENTICATED" };
+  }
+  if (!env?.DB) {
+    return { ok:false, status:503, error:"DATABASE_UNAVAILABLE" };
+  }
+  let membership;
+  try {
+    membership = await env.DB.prepare(
+      "SELECT m.role AS membership_role FROM organization_memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND m.organization_id=? AND m.status='active' AND o.status='active' AND m.role='OWNER' LIMIT 1"
+    ).bind(auth.user.id,organizationId).first();
+  } catch {
+    return { ok:false, status:503, error:"FORGE_MEMBERSHIP_CHECK_UNAVAILABLE" };
+  }
+  if (!membership) {
+    return { ok:false, status:403, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED" };
+  }
+  return { ok:true, user_id:auth.user.id, organization_id:organizationId, role:membership.membership_role };
+}
+
 // Verify tenant columns before any organization-wide operational read.
 // Legacy rows with NULL tenant_id stay invisible; schemas without the column fail closed.
 async function tenantReadSchemaReady(env, tables) {
@@ -4762,29 +4784,8 @@ handle = async function(request,env){
     }
     const rate=await productionRateLimit(request,env);
     if(!rate.ok) return rate.response;
-    const forgeBridgeResponse = await handleForgeNexusBridge(request,env, async (forgeRequest, organizationId) => {
-      // Authenticate against the API's canonical session store, then bind
-      // the requested organization to an active OWNER membership.
-      const auth = await getSessionUser(forgeRequest,env).catch(() => null);
-      if (!auth?.user?.id) {
-        return { ok:false, status:401, error:"UNAUTHENTICATED" };
-      }
-      if (!env?.DB) {
-        return { ok:false, status:503, error:"DATABASE_UNAVAILABLE" };
-      }
-      let membership;
-      try {
-        membership = await env.DB.prepare(
-          "SELECT m.role AS membership_role FROM organization_memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND m.organization_id=? AND m.status='active' AND o.status='active' AND m.role='OWNER' LIMIT 1"
-        ).bind(auth.user.id,organizationId).first();
-      } catch {
-        return { ok:false, status:503, error:"FORGE_MEMBERSHIP_CHECK_UNAVAILABLE" };
-      }
-      if (!membership) {
-        return { ok:false, status:403, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED" };
-      }
-      return { ok:true, user_id:auth.user.id, organization_id:organizationId, role:membership.membership_role };
-    });
+    const forgeBridgeResponse = await handleForgeNexusBridge(request,env,
+      (forgeRequest, organizationId) => authorizeForgeOwner(forgeRequest,env,organizationId));
     if(forgeBridgeResponse) return forgeBridgeResponse;
     const u=new URL(request.url);
     if(u.pathname==='/api/system/final-audit' && request.method==='GET') return strictProductionAudit(request,env);
