@@ -1322,7 +1322,7 @@ export async function directoryList(request, env, kind, resolveSession = getSess
            FROM organization_resource_links l
            JOIN clients c
              ON c.id = l.resource_id
-            AND c.tenant_id = l.organization_id
+            AND (c.tenant_id = l.organization_id OR c.tenant_id IS NULL)
            JOIN users u ON u.id = c.user_id
           WHERE l.organization_id = ?
             AND l.resource_type = ?
@@ -1337,7 +1337,7 @@ export async function directoryList(request, env, kind, resolveSession = getSess
            FROM organization_resource_links l
            JOIN intervenants i
              ON i.id = l.resource_id
-            AND i.tenant_id = l.organization_id
+            AND (i.tenant_id = l.organization_id OR i.tenant_id IS NULL)
            JOIN users u ON u.id = i.user_id
           WHERE l.organization_id = ?
             AND l.resource_type = ?
