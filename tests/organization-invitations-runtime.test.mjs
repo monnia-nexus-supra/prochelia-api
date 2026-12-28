@@ -116,6 +116,9 @@ test("manager invitation is tenant-scoped, one-time, hashed at rest, and revocab
   assert.equal("invite_token" in listed.payload.invitations[0],false);
   const crossTenant=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idB,idempotencyKey:"invite-runtime-0002",body:{email:"other@example.invalid",role:"CLIENT"}});
   assert.equal(crossTenant.response.status,403);
+  const missingKey=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,body:{email:"no-key@example.invalid",role:"CLIENT"}});
+  assert.equal(missingKey.response.status,400);
+  assert.equal(missingKey.payload.error,"IDEMPOTENCY_KEY_REQUIRED");
   const invalidRole=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0003",body:{email:"owner@example.invalid",role:"OWNER"}});
   assert.equal(invalidRole.response.status,400);
   const revoked=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations/"+created.payload.invitation.id+"/revoke",method:"POST",organizationId:idA,body:{}});
