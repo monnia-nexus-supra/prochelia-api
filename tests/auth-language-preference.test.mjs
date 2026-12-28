@@ -27,9 +27,7 @@ test("language preference writes are behind the global browser-origin guard", ()
 
 test("language update requires the authenticated session and only updates that user id", () => {
   const start = source.indexOf("async function updateLanguagePreference(");
-  const end = source.indexOf("
-}
-", start);
+  const end = source.indexOf("\n}\n", start);
   assert.ok(start >= 0 && end > start);
   const handler = source.slice(start, end);
   assert.match(handler, /resolveSession\(request, env\)/);
