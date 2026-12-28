@@ -106,6 +106,16 @@ test("manager invitation is tenant-scoped, one-time, hashed at rest, and revocab
   const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"client@example.invalid",role:"CLIENT"}});
   assert.equal(created.response.status,201);
   assert.match(created.payload.invite_token,/^[A-Za-z0-9_-]{43}$/);
+  const replay=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"client@example.invalid",role:"CLIENT"}});
+  assert.equal(replay.response.status,409);
+  assert.equal(replay.payload.error,"IDEMPOTENCY_KEY_ALREADY_USED");
+  assert.equal(replay.payload.invitation_id,created.payload.invitation.id);
+  assert.equal("invite_token" in replay.payload,false);
+  const keyConflict=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:idA,idempotencyKey:"invite-runtime-0001",body:{email:"different@example.invalid",role:"CLIENT"}});
+  assert.equal(keyConflict.response.status,409);
+  assert.equal(keyConflict.payload.error,"IDEMPOTENCY_KEY_CONFLICT");
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitations WHERE organization_id=? AND idempotency_key=?").get(idA,"invite-runtime-0001").n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='CREATED'").get(created.payload.invitation.id).n,1);
   const token=created.payload.invite_token;
   const row=fx.database.prepare("SELECT token_sha256,status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id);
   assert.equal(row.token_sha256,digest(token));
