@@ -14,13 +14,13 @@ test("authenticated language preference supports an extensible registry of 100+ 
   assert.match(source, /export async function updateLanguagePreference\(request, env, resolveSession = getSessionUser\)/);
   assert.match(source, /UPDATE users SET preferred_language = \?, updated_at = CURRENT_TIMESTAMP WHERE id = \? AND status = 'active'/);
   assert.match(source, /url\.pathname === '\/api\/auth\/language'/);
-  assert.match(source, /request\.method !== 'PATCH'/);
+  assert.match(source, /request\.method !== [\"']PATCH[\"']/);
 });
 
 test("language preference writes are behind the global browser-origin guard", () => {
   assert.match(source, /if\(isMutatingMethod\(request\.method\) && !securityOriginAllowed\(request,env\)\)/);
   assert.match(source, /preferred_language: row\.preferred_language \|\| 'fr'/);
-  assert.match(source, /u\.preferred_language/);
+  assert.match(source, /getPreferredLanguage\(env, row\.id\)/);\n  assert.doesNotMatch(source, /u\.preferred_language/);
 });
 
 test("language update requires the authenticated session and only updates that user id", () => {
@@ -28,7 +28,7 @@ test("language update requires the authenticated session and only updates that u
   const end = source.indexOf("\n}\n", start);
   assert.ok(start >= 0 && end > start);
   const handler = source.slice(start, end);
-  assert.match(handler, /getSessionUser\(request, env\)/);
+  assert.match(handler, /resolveSession\(request, env\)/);\n  assert.match(handler, /resolveSession = getSessionUser/);
   assert.match(handler, /WHERE id = \? AND status = 'active'/);
   assert.match(handler, /auth\.user\.id/);
   assert.doesNotMatch(handler, /organization_id|x-organization-id/);
