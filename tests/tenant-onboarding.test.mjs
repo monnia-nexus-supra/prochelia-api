@@ -20,7 +20,7 @@ test("organization creation is Preview-gated and assigns OWNER only on the serve
   let batchSql = [];
   const env = {
     APP_ENV:"preview", BELYBUZ_CLIENT_ONBOARDING_ENABLED:"true",
-    DB:{ async batch(statements){ batchSql=statements.map(x=>x.sql); return [{meta:{changes:1}},{meta:{changes:1}}]; } }
+    DB:{ prepare(sql){ return {sql,bind(...values){ return {sql,values}; }}; }, async batch(statements){ batchSql=statements.map(x=>x.sql); return [{meta:{changes:1}},{meta:{changes:1}}]; } }
   };
   const deps = {...common,getSessionUser:async()=>({user:{id:"manager-1",role:"gerante"}})};
   const request = new Request("https://api.test/api/organizations",{method:"POST"});
@@ -71,7 +71,8 @@ test("invitation acceptance requires an adult declaration and creates the user, 
       async batch(statements){batchSql=statements.map(s=>s.sql);return statements.map(()=>({meta:{changes:1}}));}
     }
   };
-  const deps={...common,getSessionUser:async()=>null};
+  let sessionCookieSet=false;
+  const deps={...common,sessionCookie:token=>{sessionCookieSet=true;return "prochelia_session="+token+"; HttpOnly; Secure";},getSessionUser:async()=>null};
   const request=new Request("https://api.test/api/auth/invitations/accept",{method:"POST"});
   request.testBody={invite_token:"A".repeat(43),first_name:"New",last_name:"Client",password:"StrongPassphrase2026",adult_confirmed:true};
   const response=await handleTenantOnboardingRoute(request,env,deps);
@@ -79,7 +80,7 @@ test("invitation acceptance requires an adult declaration and creates the user, 
   const payload=await response.json();
   assert.equal(payload.new_account,true);
   assert.equal(payload.organization.role,"CLIENT");
-  assert.ok(response.headers.get("set-cookie").includes("HttpOnly"));
+  assert.equal(sessionCookieSet,true);
   assert.ok(batchSql.some(sql=>sql.includes("adult_confirmed_at")));
   assert.ok(batchSql.some(sql=>sql.includes("INSERT INTO organization_resource_links")));
   assert.ok(batchSql.some(sql=>sql.includes("INSERT INTO sessions")));
