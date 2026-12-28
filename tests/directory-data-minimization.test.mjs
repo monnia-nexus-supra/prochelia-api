@@ -102,16 +102,26 @@ test("directory pagination is bounded and returns a stable next offset", async (
   const resources = Array.from({ length: 102 }, (_, i) => ({
     organization_id: "org-a", resource_type: "client", status: "active", item: { id: "client-" + i, city: "Paris" }
   }));
-  const db = makeDb({ resources });
-  const response = await directoryList(req("/api/clients?offset=100"), { DB: db }, "clients", authenticated);
-  const body = await response.json();
-  assert.equal(response.status, 200);
-  assert.equal(body.items.length, 2);
-  assert.equal(body.pagination.returned, 2);
-  assert.equal(body.pagination.has_more, false);
-  assert.equal(body.pagination.next_offset, null);
-  const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
-  assert.deepEqual(query.values, ["org-a", "client", 101, 100]);
+  const firstDb = makeDb({ resources });
+  const firstResponse = await directoryList(req("/api/clients"), { DB: firstDb }, "clients", authenticated);
+  const firstPage = await firstResponse.json();
+  assert.equal(firstResponse.status, 200);
+  assert.equal(firstPage.items.length, 100);
+  assert.equal(firstPage.pagination.has_more, true);
+  assert.equal(firstPage.pagination.next_offset, 100);
+  const firstQuery = firstDb.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
+  assert.deepEqual(firstQuery.values, ["org-a", "client", 101, 0]);
+
+  const lastDb = makeDb({ resources });
+  const lastResponse = await directoryList(req("/api/clients?offset=100"), { DB: lastDb }, "clients", authenticated);
+  const lastPage = await lastResponse.json();
+  assert.equal(lastResponse.status, 200);
+  assert.equal(lastPage.items.length, 2);
+  assert.equal(lastPage.pagination.returned, 2);
+  assert.equal(lastPage.pagination.has_more, false);
+  assert.equal(lastPage.pagination.next_offset, null);
+  const lastQuery = lastDb.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
+  assert.deepEqual(lastQuery.values, ["org-a", "client", 101, 100]);
 });
 
 test("directory rejects malformed offsets without issuing resource queries", async () => {
