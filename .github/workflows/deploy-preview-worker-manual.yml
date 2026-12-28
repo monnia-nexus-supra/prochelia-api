@@ -68,6 +68,7 @@ jobs:
       - name: Run backend contract and complete security regression suite
         run: |
           node --test tests/auth-handler-wiring.test.js tests/directory-api.test.js
+          node --experimental-default-type=module --test tests/organization-invitations-runtime.test.mjs
           node --experimental-default-type=module --test \
             tests/v7-security.test.js \
             tests/deploy-preview-workflow.test.mjs \
