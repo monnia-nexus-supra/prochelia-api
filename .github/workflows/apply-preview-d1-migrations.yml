@@ -83,6 +83,7 @@ jobs:
             "0030_home_services_consent_insert_guard.sql", "0031_data_export_jobs.sql",
             "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql",
             "0034_organization_invitation_onboarding.sql",
+            "0035_invitation_acceptance_guard_hardening.sql",
           ]
           actual = sorted(p.name for p in Path("migrations-preview-canonical").glob("*.sql"))
           assert actual == sorted(expected), f"Migration chain mismatch: expected {len(expected)}, found {len(actual)}"
@@ -163,6 +164,7 @@ jobs:
           applied_0026={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0026_organization_resource_links.sql"}
           applied_0032={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0032_repair_organizations_status_index.sql"}
           applied_0033={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0033_user_language_preference.sql"}
+          applied_0034={p.name for p in pathlib.Path("migrations-preview-canonical").glob("*.sql") if p.name <= "0034_organization_invitation_onboarding.sql"}
           def normalized(sql):
               return " ".join((sql or "").lower().replace("if not exists", "").split())
           expected_table="""CREATE TABLE organization_resource_links (
@@ -190,7 +192,7 @@ jobs:
               raise SystemExit("::error::Resource-link indexes exist without their table.")
           non_internal=[row for row in objects if row["name"] not in {"_cf_KV","d1_migrations"} and not row["name"].startswith("sqlite_")]
           if not remote and not non_internal:
-              print("PASS: empty EU Preview D1; all 35 migrations pending.")
+              print("PASS: empty EU Preview D1; all 36 migrations pending.")
           elif registry_present and remote == previous:
               print("PASS: exact 26-entry baseline; migrations 0026–0032 pending.")
           elif registry_present and remote == applied_0026:
@@ -201,9 +203,11 @@ jobs:
           elif registry_present and remote == applied_0032:
               print("PASS: exact 33-entry pre-0033 baseline; migrations 0033–0034 pending.")
           elif registry_present and remote == applied_0033:
-              print("PASS: exact 34-entry pre-0034 baseline; migration 0034 pending.")
+              print("PASS: exact 34-entry pre-0034 baseline; migrations 0034–0035 pending.")
+          elif registry_present and remote == applied_0034:
+              print("PASS: exact 35-entry post-0034 baseline; migration 0035 pending.")
           elif registry_present and remote == local:
-              print("PASS: all 35 canonical migrations already recorded.")
+              print("PASS: all 36 canonical migrations already recorded.")
           else:
               print("Unexpected remote names:", sorted(remote-local))
               print("Missing expected names:", sorted(local-remote))
@@ -330,7 +334,7 @@ jobs:
             "0020_auth_login_rate_limits.sql","0021_supra_audit_events.sql","0022_supra_persisted_approvals.sql","0023_organization_membership_foundation.sql",
             "0024_nullable_tenant_scope_columns.sql","0025_payment_tenant_scope.sql","0026_organization_resource_links.sql","0027_home_services_canonical_workflow.sql",
             "0028_home_services_private_evidence.sql","0029_home_services_scan_leases.sql","0030_home_services_consent_insert_guard.sql",
-            "0031_data_export_jobs.sql","0032_repair_organizations_status_index.sql","0033_user_language_preference.sql","0034_organization_invitation_onboarding.sql",
+            "0031_data_export_jobs.sql","0032_repair_organizations_status_index.sql","0033_user_language_preference.sql","0034_organization_invitation_onboarding.sql","0035_invitation_acceptance_guard_hardening.sql",
           ])
           actual_tables=sorted(row["name"] for row in objects if row["type"]=="table")
           expected_tables=sorted([
