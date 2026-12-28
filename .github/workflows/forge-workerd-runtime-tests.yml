@@ -34,9 +34,11 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Create ephemeral test manifest
-        run: npm init -y
-      - name: Install isolated test tooling
-        run: npm install --no-audit --no-fund --save-dev vitest@^4.1.0 @cloudflare/vitest-plugin@^1.0.0 wrangler@4
+      - name: Install isolated test tooling globally
+        run: |
+          npm install --global --no-audit --no-fund vitest@^4.1.0 @cloudflare/vitest-plugin@^1.0.0 wrangler@4
+          mkdir -p node_modules/@cloudflare
+          ln -s "$(npm root --global)/vitest" node_modules/vitest
+          ln -s "$(npm root --global)/@cloudflare/vitest-plugin" node_modules/@cloudflare/vitest-plugin
       - name: Run FORGE Durable Object tests in workerd
-        run: npx vitest run --config vitest.forge.config.mjs
+        run: vitest run --config vitest.forge.config.mjs
