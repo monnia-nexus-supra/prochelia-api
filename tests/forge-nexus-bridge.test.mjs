@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleForgeNexusBridge } from "../src/forge/nexus-bridge.js";
+import { handleForgeNexusBridge as forgeBridge } from "../src/forge/nexus-bridge.js";
 import { canTransitionForgeStatus } from "../src/forge/state-machine.js";
 
 const ORG = "org-preview-1";
@@ -95,6 +95,15 @@ function makeEnv(fetchNexus, runtime = makeRuntime()) {
   };
 }
 
+async function authorizeTestOwner(request, organizationId) {
+  if (!request.headers.get("cookie")) return { ok:false, status:401, error:"UNAUTHENTICATED" };
+  return { ok:true, user_id:"test-owner", organization_id:organizationId, role:"OWNER" };
+}
+
+function handleForgeNexusBridge(request, env) {
+  return forgeBridge(request, env, authorizeTestOwner);
+}
+
 const objective = "Auditer la fiabilité du parcours de développement FORGE et proposer les étapes sûres.";
 
 test("unknown routes are not intercepted", async () => {
@@ -130,6 +139,75 @@ test("bridge rejects secrets, unsupported fields and missing Preview bindings", 
     method: "POST", body: { objective, idempotency_key: "idempotency-key-001" }
   }), { APP_ENV: "preview", CORS_ORIGIN: ORIGIN });
   assert.equal(noBindings.status, 503);
+});
+
+test("bridge denies non-OWNER authorization before touching FORGE runtime or NEXUS", async () => {
+  const runtime = makeRuntime();
+  let nexusCalls = 0;
+  const env = makeEnv(async () => {
+    nexusCalls += 1;
+    return jsonResponse({ ok:true });
+  }, runtime);
+  const response = await forgeBridge(request("/api/forge/nexus/queue", {
+    method:"POST", body:{ objective, idempotency_key:"unauthorized-owner-001" }
+  }), env, async () => ({
+    ok:false, status:403, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED"
+  }));
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { ok:false, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED" });
+  assert.equal(runtime.jobs.size, 0);
+  assert.equal(nexusCalls, 0);
+});
+
+test("bridge denies a mismatched organization scope before touching runtime or NEXUS", async () => {
+  const runtime = makeRuntime();
+  let nexusCalls = 0;
+  const env = makeEnv(async () => {
+    nexusCalls += 1;
+    return jsonResponse({ ok:true });
+  }, runtime);
+  const response = await forgeBridge(request("/api/forge/nexus/queue", {
+    method:"POST", body:{ objective, idempotency_key:"organization-scope-mismatch-001" }
+  }), env, async () => ({
+    ok:true, user_id:"test-owner", organization_id:"another-organization", role:"OWNER"
+  }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "FORGE_ORGANIZATION_SCOPE_MISMATCH");
+  assert.equal(runtime.jobs.size, 0);
+  assert.equal(nexusCalls, 0);
+});
+
+test("GET denies a non-OWNER before reading a previously stored advisory", async () => {
+  const runtime = makeRuntime();
+  const taskId = "c".repeat(64);
+  runtime.jobs.set(taskId, {
+    task_id:taskId, organization_id:ORG, objective,
+    objective_hash:"d".repeat(64), domains:["ENGINEERING","SECURITY"], risk:"MEDIUM",
+    status:"ADVISORY_READY", queue_ids:{}, result:{summary:"Private advisory"},
+    result_hash:"e".repeat(64)
+  });
+  let nexusCalls = 0;
+  const env = makeEnv(async () => {
+    nexusCalls += 1;
+    return jsonResponse({ ok:true });
+  }, runtime);
+  const response = await forgeBridge(request(`/api/forge/nexus/jobs/${taskId}`), env, async () => ({
+    ok:false, status:403, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED"
+  }));
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    ok:false, error:"FORGE_OWNER_MEMBERSHIP_REQUIRED"
+  });
+  assert.equal(runtime.jobs.size, 1);
+  assert.equal(nexusCalls, 0);
+});
+
+test("bridge fails closed when the canonical authorization resolver is missing", async () => {
+  const response = await forgeBridge(request("/api/forge/nexus/queue", {
+    method:"POST", body:{ objective, idempotency_key:"missing-resolver-001" }
+  }), makeEnv(async () => jsonResponse({ ok:true })));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "FORGE_AUTHORIZATION_UNAVAILABLE");
 });
 
 test("POST delegates primary ENGINEERING and CYBER specialists before the NEXUS audit gate", async () => {
