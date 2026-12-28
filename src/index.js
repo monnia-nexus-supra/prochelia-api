@@ -782,7 +782,8 @@ async function acceptOrganizationInvitation(request, env) {
     const organization = {id:invitation.organization_id,display_name:invitation.display_name};
     return json({ok:true,version:VERSION,user,organization},existingAccount?200:201,
       sessionToken?{"set-cookie":sessionCookie(sessionToken)}:{});
-  } catch {
+  } catch (error) {
+    console.error("[BELYBUZ_INVITATION_ACCEPTANCE_FAILED]",String(error?.message||error?.name||"unknown").slice(0,160));
     return json({ok:false,error:"INVITATION_ACCEPTANCE_FAILED",version:VERSION},409);
   }
 }
