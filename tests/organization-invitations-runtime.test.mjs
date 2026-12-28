@@ -137,6 +137,23 @@ test("manager invitation is tenant-scoped, one-time, hashed at rest, and revocab
   assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='REVOKED'").get(created.payload.invitation.id).n,1);
 });
 
+test("expired invitations are terminally recorded and can be replaced for the same email",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Expired Invite Org",country_code:"FR"},idempotencyKey:"org-create-expired-0001"});
+  const organizationId=org.payload.organization.id;
+  const first=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-expired-first-01",body:{email:"expired@example.invalid",role:"CLIENT"}});
+  assert.equal(first.response.status,201);
+  fx.database.prepare("UPDATE organization_invitations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(first.payload.invitation.id);
+  const replacement=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-expired-second-01",body:{email:"expired@example.invalid",role:"CLIENT"}});
+  assert.equal(replacement.response.status,201,JSON.stringify(replacement.payload));
+  assert.notEqual(replacement.payload.invitation.id,first.payload.invitation.id);
+  const expired=fx.database.prepare("SELECT status,revoked_at FROM organization_invitations WHERE id=?").get(first.payload.invitation.id);
+  assert.equal(expired.status,"EXPIRED");
+  assert.ok(expired.revoked_at);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='EXPIRED' AND actor_user_id IS NULL").get(first.payload.invitation.id).n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitations WHERE organization_id=? AND email_normalized='expired@example.invalid' AND status='PENDING'").get(organizationId).n,1);
+});
+
 test("new client and provider invitations create active tenant membership and pending provider verification",async t=>{
   const fx=await fixture(); t.after(()=>fx.database.close());
   const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Org Onboarding",country_code:"FR"},idempotencyKey:"org-create-runtime-0004"});
