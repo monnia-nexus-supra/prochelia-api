@@ -40,6 +40,7 @@ EXPECTED = [
     "0031_data_export_jobs.sql",
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
+    "0034_organization_invitation_onboarding.sql",
 ]
 
 actual = sorted(path.name for path in MIGRATIONS.glob("*.sql"))
@@ -231,9 +232,34 @@ required = {
     "home_service_events", "home_service_evidence_intents", "home_service_evidence_objects",
     "home_service_evidence_audit_events",
     "data_export_jobs", "data_export_outbox", "data_export_audit_events",
+    "organization_invitations", "organization_invitation_events",
 }
 
 assert required <= tables, f"Canonical migration chain missing tables: {sorted(required-tables)}"
+
+invitation_columns = {row[1] for row in db.execute('PRAGMA table_info("organization_invitations")')}
+assert {"id","organization_id","email_normalized","intended_role","token_sha256","status","idempotency_key","invited_by_user_id","accepted_user_id","expires_at","accepted_at","revoked_at"} <= invitation_columns
+invitation_indexes = {row[1] for row in db.execute('PRAGMA index_list("organization_invitations")')}
+assert {"idx_org_invitations_one_pending_email","idx_org_invitations_status_expiry","idx_org_invitations_inviter_created"} <= invitation_indexes
+invitation_event_indexes = {row[1] for row in db.execute('PRAGMA index_list("organization_invitation_events")')}
+assert "idx_org_invitation_events_timeline" in invitation_event_indexes
+invitation_triggers = {
+    row[0] for row in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_org_invitation_%'"
+    )
+}
+assert {
+    "trg_org_invitation_authorized_inviter",
+    "trg_org_invitation_initial_pending",
+    "trg_org_invitation_identity_immutable",
+    "trg_org_invitation_terminal",
+    "trg_org_invitation_accept_requires_membership",
+    "trg_org_invitation_email_matches_user",
+    "trg_org_invitation_event_actor_scope",
+    "trg_org_invitation_events_no_update",
+    "trg_org_invitation_events_no_delete",
+    "trg_org_invitation_no_delete",
+} <= invitation_triggers
 
 # Export schema is intentionally inert: migration creates durable state only;
 # no queue consumer, object storage, route, or download is activated here.
