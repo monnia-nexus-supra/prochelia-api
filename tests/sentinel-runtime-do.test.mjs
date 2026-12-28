@@ -128,3 +128,19 @@ test("SENTINEL rejects unsupported methods, content types, malformed and oversiz
   }));
   assert.equal(oversized.status, 413);
 });
+
+
+test("SENTINEL rejects events that fail the bounded envelope contract", async t => {
+  const database = new DatabaseSync(":memory:");
+  t.after(() => database.close());
+  const { runtime, ready } = makeRuntime(database);
+  await ready;
+  const unknown = await request(runtime, "/internal/events", {
+    method: "POST", body: event({ raw_logs: "must-not-be-stored" })
+  });
+  assert.equal(unknown.response.status, 400);
+  const invalidType = await request(runtime, "/internal/events", {
+    method: "POST", body: event({ event_type: "CUSTOM_EVENT" })
+  });
+  assert.equal(invalidType.response.status, 400);
+});
