@@ -48,8 +48,8 @@ function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tena
         return { results: [] };
       };
       q.run = async () => {
-        calls.push({ sql, values: q.values, op: "run" });
         if (failOn && sql.includes(failOn)) throw new Error("FORCED_AUDIT_WRITE_FAILURE");
+        calls.push({ sql, values: q.values, op: "run" });
         if (sql.startsWith("UPDATE support_cases SET status='RESOLVED'")) {
           const [resolution, resolvedAt, id, tenantId, expectedStatus] = q.values;
           const row = supportCases.find(item => item.id === id && item.tenant_id === tenantId);
@@ -62,13 +62,21 @@ function fixture(organizations = ["org-a"], supportCases = [{ id: "case-a", tena
         if (sql.includes("INSERT INTO support_case_events")) {
           const [, caseId, tenantId, , , , , , , resolvedAt] = q.values;
           const row = supportCases.find(item => item.id === caseId && item.tenant_id === tenantId);
-          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) return { success: true, meta: { changes: 0 } };
+          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) {
+            calls[calls.length - 1].changes = 0;
+            return { success: true, meta: { changes: 0 } };
+          }
+          calls[calls.length - 1].changes = 1;
           return { success: true, meta: { changes: 1 } };
         }
         if (sql.includes("INSERT INTO activity_journal")) {
           const [, , , , , , , , tenantId, id, , resolvedAt] = q.values;
           const row = supportCases.find(item => item.id === id && item.tenant_id === tenantId);
-          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) return { success: true, meta: { changes: 0 } };
+          if (!row || row.status !== "RESOLVED" || row.resolved_at !== resolvedAt) {
+            calls[calls.length - 1].changes = 0;
+            return { success: true, meta: { changes: 0 } };
+          }
+          calls[calls.length - 1].changes = 1;
           return { success: true, meta: { changes: 1 } };
         }
         return { success: true, meta: { changes: 1 } };
@@ -151,8 +159,8 @@ test("support create, event, resolve and auto-resolution writes carry tenant pre
   assert.match(source, /WHERE id=\? AND tenant_id=\?/);
   assert.match(source, /WHERE tenant_id=\? AND status=\?/);
   assert.match(source, /'SUPPORT_CASE_CREATE',[^;]+,tenantId\)/);
-  assert.match(source, /INSERT INTO activity_journal\\(id,actor_type,actor_id,action,entity_type,entity_id,result,metadata_json,tenant_id\\)/);
-  assert.match(source, /env\\.DB\\.batch\\(statements\\)/);
+  assert.match(source, /INSERT INTO activity_journal\(id,actor_type,actor_id,action,entity_type,entity_id,result,metadata_json,tenant_id\)/);
+  assert.match(source, /env\.DB\.batch\(statements\)/);
   assert.match(source, /const fields='id,category,severity,status,description,created_at,resolved_at,requires_manager'/);
   assert.doesNotMatch(source, /SELECT \* FROM support_cases/);
   assert.match(source, /const verified=false/);
