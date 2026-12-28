@@ -18,12 +18,14 @@ concurrency:
 jobs:
   migrate-preview:
     if: >-
-      (
-        github.ref == 'refs/heads/main' ||
-        github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
-        github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
-      ) &&
-      inputs.confirm_preview == 'APPLY_PREVIEW_ONLY'
+      ${{
+        (
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
+          github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
+        ) &&
+        inputs.confirm_preview == 'APPLY_PREVIEW_ONLY'
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
