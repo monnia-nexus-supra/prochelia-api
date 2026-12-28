@@ -9,9 +9,11 @@ test("Restore dispatch names the locked EU Preview bucket, not the retired v2 bu
   assert.ok(!workflow.includes("bucket Preview EU v2"));
 });
 
-test("Preview R2 restore is manually gated to the reviewed main branch", () => {
+test("Preview R2 restore is manually gated to main or the exact reviewed restore candidate branch", () => {
   assert.ok(workflow.includes("github.ref == 'refs/heads/main'"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/belybuz/restore-sql-guard-clean-stack-v2-20261226'"));
   assert.ok(workflow.includes("RESTORE_PREVIEW_R2_TO_ISOLATED_TEST_ONLY"));
+  assert.ok(workflow.includes("refs/heads/belybuz/restore-sql-guard-clean-stack-v2-20261226"));
 });
 
 test("Restore source is pinned to the EU Preview D1 and matching R2 object prefix", () => {
