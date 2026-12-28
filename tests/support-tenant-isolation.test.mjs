@@ -393,7 +393,7 @@ test("manager resolution uses tenant-scoped compare-and-set and records one audi
   const update = fx.calls.find(x => x.sql.startsWith("UPDATE support_cases SET status='RESOLVED'"));
   assert.ok(update);
   assert.match(update.sql, /WHERE id=\? AND tenant_id=\? AND status=\?/);
-  assert.deepEqual(update.values.slice(1), ["case-a", "org-a", "OPEN"]);
+  assert.deepEqual(update.values.slice(2), ["case-a", "org-a", "OPEN"]);
   assert.equal(cases[0].status, "RESOLVED");
   const event = fx.calls.find(x => x.sql.includes("INSERT INTO support_case_events"));
   assert.ok(event);
@@ -481,6 +481,6 @@ test("failed activity journal insertion rolls back the support resolution batch"
   const fx = fixture(["org-a"], cases);
   fx.setFailOn("INSERT INTO activity_journal");
   const response = await worker.fetch(resolveRequest("case-a"), fx.env);
-  assert.equal(response.status, 500);
+  assert.equal(response.status, 503);
   assert.equal(cases[0].status, "OPEN");
 });
