@@ -11,6 +11,7 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/client-invitation-onboarding-20261228'/);
   assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
 });
 
