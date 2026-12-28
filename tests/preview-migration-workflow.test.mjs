@@ -98,7 +98,7 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /36 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
   assert.match(workflow, /all 36 migrations pending/);
-  assert.match(workflow, /fix\\/belybuz-invitation-guard-incremental-0035-20261228/);
+  assert.match(workflow, /fix\/belybuz-invitation-guard-incremental-0035-20261228/);
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migrations 0033–0034 pending/);
   assert.match(workflow, /migrations 0034–0035 pending/);
