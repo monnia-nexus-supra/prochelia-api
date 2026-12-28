@@ -53,6 +53,7 @@ test("client directory returns only the selected active organization's linked re
   const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
   assert.deepEqual(query.values, ["org-a", "client", 101, 0]);
   assert.match(query.sql, /c\.tenant_id = l\.organization_id/);
+  assert.match(query.sql, /c\.tenant_id = l\.organization_id OR c\.tenant_id IS NULL/);
 });
 
 test("intervenant directory applies the same organization boundary and minimal projection", async () => {
@@ -67,6 +68,7 @@ test("intervenant directory applies the same organization boundary and minimal p
   const query = db.calls.find(call => call.sql.includes("FROM organization_resource_links l"));
   assert.deepEqual(query.values, ["org-a", "intervenant", 101, 0]);
   assert.match(query.sql, /i\.tenant_id = l\.organization_id/);
+  assert.match(query.sql, /i\.tenant_id = l\.organization_id OR i\.tenant_id IS NULL/);
   assert.doesNotMatch(query.sql, /i\.description|i\.hourly_rate|u\.phone/);
 });
 
