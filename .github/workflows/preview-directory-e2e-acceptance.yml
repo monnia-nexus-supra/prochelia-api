@@ -371,8 +371,19 @@ jobs:
           const pages = process.env.PAGES_PREVIEW_URL;
           const onboardingEdge = await fetch(pages + '/api/client-onboarding/edge-status', { redirect: 'manual' });
           const onboardingEdgeBody = await onboardingEdge.json().catch(() => ({}));
-          if (onboardingEdge.status !== 200 || onboardingEdgeBody.enabled !== true) {
-            throw new Error('Pages Preview client onboarding feature gate is not explicitly enabled');
+          if (onboardingEdge.status !== 200 || onboardingEdgeBody.enabled !== false) {
+            throw new Error('Pages Preview client onboarding feature gate must remain explicitly disabled for this acceptance run');
+          }
+          // This E2E is a read-only/negative-authorization acceptance pass.
+          // It verifies locked onboarding without creating an invitation or account.
+          const disabledOnboarding = await postAt(
+            pages, '/api/organizations/invitations', manager, prefix + 'organization',
+            { email: 'e2e+' + process.env.GITHUB_RUN_ID + '-locked@example.test', role: 'CLIENT' },
+            { 'idempotency-key': 'e2e-invite-locked-' + process.env.GITHUB_RUN_ID }
+          );
+          if (disabledOnboarding.response.status !== 503 ||
+              disabledOnboarding.payload.error !== 'API_ROUTE_NOT_ENABLED') {
+            throw new Error('Pages BFF did not fail closed while client onboarding is disabled');
           }
           const missingInviteKey = await postAt(
             pages, '/api/organizations/invitations', manager, prefix + 'organization',
