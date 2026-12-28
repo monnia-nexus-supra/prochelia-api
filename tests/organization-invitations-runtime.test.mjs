@@ -246,19 +246,6 @@ test("acceptance refuses an invitation after its manager is revoked and creates 
   assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(invitation.payload.invitation.id).status,"PENDING");
 });
 
-test("acceptance refuses an invitation after its manager is revoked and creates no orphan account",async t=>{
-  const fx=await fixture(); t.after(()=>fx.database.close());
-  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Revoked Manager Org",country_code:"FR"},idempotencyKey:"org-create-revoke-0001"});
-  const organizationId=org.payload.organization.id;
-  const invitation=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-revoke-manager-01",body:{email:"revoked-manager@example.invalid",role:"CLIENT"}});
-  assert.equal(invitation.response.status,201);
-  fx.database.prepare("UPDATE organization_memberships SET status='revoked',revoked_at=CURRENT_TIMESTAMP WHERE organization_id=? AND user_id='manager-a'").run(organizationId);
-  const accepted=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:invitation.payload.invite_token,adult_confirmed:true,first_name:"Should",last_name:"Rollback",password:"StrongPassword!123"}});
-  assert.equal(accepted.response.status,404);
-  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE email='revoked-manager@example.invalid'").get().n,0);
-  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(invitation.payload.invitation.id).status,"PENDING");
-});
-
 test("onboarding stays closed outside Preview or without explicit feature flags",async t=>{
   const fx=await fixture(); t.after(()=>fx.database.close());
   const body={display_name:"Closed",country_code:"FR"};
