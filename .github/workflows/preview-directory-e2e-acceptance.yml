@@ -303,6 +303,21 @@ jobs:
             if (token) headers.cookie = 'prochelia_session=' + token;
             return fetch(origin + path, { headers, redirect: 'manual' });
           }
+          async function postAt(origin, path, token, organizationId, body, extraHeaders = {}) {
+            const headers = {
+              accept: 'application/json',
+              'content-type': 'application/json',
+              origin,
+              'sec-fetch-site': 'same-origin',
+              ...extraHeaders
+            };
+            if (token) headers.cookie = 'prochelia_session=' + token;
+            if (organizationId) headers['x-organization-id'] = organizationId;
+            const response = await fetch(origin + path, {
+              method: 'POST', headers, body: JSON.stringify(body), redirect: 'manual'
+            });
+            return { response, payload: await response.json().catch(() => ({})) };
+          }
           async function expectStatusAt(origin, path, token, expected) {
             const response = await requestAt(origin, path, token);
             if (response.status !== expected) throw new Error(`${origin}${path}: expected HTTP ${expected}, got ${response.status}`);
@@ -354,6 +369,33 @@ jobs:
           // Exercise the real Pages BFF as well as the Worker directly. This proves the
           // Pages route allowlist, HttpOnly session forwarding and Preview service binding.
           const pages = process.env.PAGES_PREVIEW_URL;
+          const onboardingEdge = await fetch(pages + '/api/client-onboarding/edge-status', { redirect: 'manual' });
+          const onboardingEdgeBody = await onboardingEdge.json().catch(() => ({}));
+          if (onboardingEdge.status !== 200 || onboardingEdgeBody.enabled !== true) {
+            throw new Error('Pages Preview client onboarding feature gate is not explicitly enabled');
+          }
+          const missingInviteKey = await postAt(
+            pages, '/api/organizations/invitations', manager, prefix + 'organization',
+            { email: 'e2e+' + process.env.GITHUB_RUN_ID + '-no-key@example.test', role: 'CLIENT' }
+          );
+          if (missingInviteKey.response.status !== 400 || missingInviteKey.payload.error !== 'IDEMPOTENCY_KEY_REQUIRED') {
+            throw new Error('Pages BFF did not reach the enabled invitation API missing-key guard');
+          }
+          const invalidInviteRole = await postAt(
+            pages, '/api/organizations/invitations', manager, prefix + 'organization',
+            { email: 'e2e+' + process.env.GITHUB_RUN_ID + '-invalid-role@example.test', role: 'OWNER' },
+            { 'idempotency-key': 'e2e-invite-' + process.env.GITHUB_RUN_ID }
+          );
+          if (invalidInviteRole.response.status !== 400 || invalidInviteRole.payload.error !== 'INVALID_ORGANIZATION_INVITATION') {
+            throw new Error('Pages BFF did not forward the invitation idempotency key to the API');
+          }
+          const invalidInviteToken = await postAt(
+            pages, '/api/auth/invitations/accept', null, null,
+            { invite_token: 'A'.repeat(43), adult_confirmed: true }
+          );
+          if (invalidInviteToken.response.status !== 404 || invalidInviteToken.payload.error !== 'INVITATION_INVALID_OR_EXPIRED') {
+            throw new Error('Pages BFF did not reach the invitation acceptance endpoint');
+          }
           await expectStatusAt(pages, '/api/clients', null, 401);
           await expectStatusAt(pages, '/api/intervenants', null, 401);
           await expectStatusAt(pages, '/api/clients', client, 403);
