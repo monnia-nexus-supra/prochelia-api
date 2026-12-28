@@ -21,7 +21,8 @@ const preview = {
   vars: {
     APP_ENV: "preview",
     BELYBUZ_HOME_SERVICES_ENABLED: "false",
-    BELYBUZ_INVITATIONS_ENABLED: "false",
+    BELYBUZ_CLIENT_ONBOARDING_ENABLED: "false",
+    BELYBUZ_CLIENT_ONBOARDING_ENV: "preview",
     CORS_ORIGIN: [
       "https://83a36d32.prochelia.pages.dev",
       "https://c3ceec86.prochelia.pages.dev",
