@@ -253,3 +253,10 @@ test("onboarding stays closed outside Preview or without explicit feature flags"
   const prod=await call(production,{token:fx.managerToken,path:"/api/organizations",method:"POST",body,idempotencyKey:"org-create-runtime-prod"});
   assert.equal(prod.response.status,503);
 });
+
+test("unimplemented invitation preview endpoint remains closed instead of dispatching a missing handler",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const response=await call(fx.env,{path:"/api/auth/invitations/preview"});
+  assert.equal(response.response.status,404);
+  assert.equal(response.payload.error,"NOT_FOUND");
+});
