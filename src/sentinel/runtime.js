@@ -166,11 +166,24 @@ export class SentinelRuntime {
       if (existing.payload_sha256 === hash) return json({ ok: true, duplicate: true, event_id: event.event_id });
       return json({ ok: false, error: "EVENT_ID_CONFLICT" }, 409);
     }
-    this.ctx.storage.sql.exec(
-      "INSERT INTO sentinel_events(event_id,event_type,correlation_id,occurred_at,payload_json,payload_sha256,received_at) VALUES(?,?,?,?,?,?,?)",
-      event.event_id, event.event_type, event.correlation_id, event.occurred_at,
-      canonical, hash, new Date().toISOString()
-    );
+    try {
+      this.ctx.storage.sql.exec(
+        "INSERT INTO sentinel_events(event_id,event_type,correlation_id,occurred_at,payload_json,payload_sha256,received_at) VALUES(?,?,?,?,?,?,?)",
+        event.event_id, event.event_type, event.correlation_id, event.occurred_at,
+        canonical, hash, new Date().toISOString()
+      );
+    } catch (error) {
+      // Concurrent Durable Object requests can both pass the initial read.
+      // Resolve a unique-key race as an exact replay or a deterministic conflict.
+      const raced = this.ctx.storage.sql.exec(
+        "SELECT payload_sha256 FROM sentinel_events WHERE event_id = ? LIMIT 1", event.event_id
+      ).toArray()[0];
+      if (!raced) throw error;
+      if (raced.payload_sha256 === hash) {
+        return json({ ok: true, duplicate: true, event_id: event.event_id });
+      }
+      return json({ ok: false, error: "EVENT_ID_CONFLICT" }, 409);
+    }
     return json({ ok: true, duplicate: false, event_id: event.event_id }, 201);
   }
 }
