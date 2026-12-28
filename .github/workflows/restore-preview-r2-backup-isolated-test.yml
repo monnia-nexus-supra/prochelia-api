@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   restore-isolated:
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/belybuz/restore-sql-guard-clean-stack-v2-20261226') && inputs.confirm_restore == 'RESTORE_PREVIEW_R2_TO_ISOLATED_TEST_ONLY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -41,7 +41,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::Run this workflow from the main branch only."; exit 1; }
+          case "$GITHUB_REF" in
+            "refs/heads/main"|"refs/heads/belybuz/restore-sql-guard-clean-stack-v2-20261226") ;;
+            *) echo "::error::Restore is allowed only from main or the exact reviewed restore candidate branch."; exit 1 ;;
+          esac
           test "$CONFIRM_RESTORE" = "RESTORE_PREVIEW_R2_TO_ISOLATED_TEST_ONLY" || { echo "::error::Exact restore confirmation is missing or incorrect."; exit 1; }
           if ! [[ "$BACKUP_OBJECT_KEY" =~ ^preview-d1/prochelia-preview-eu-2026-11-17/[0-9]{4}/[0-9]{2}/[0-9]{2}/[0-9]+-[0-9a-f]{12}\.sql\.gpg$ ]]; then
             echo "::error::Object key does not match the exact generated Preview backup key format."
