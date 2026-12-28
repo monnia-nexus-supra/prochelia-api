@@ -34,7 +34,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Create ephemeral test manifest
+        run: npm init -y
       - name: Install isolated test tooling
-        run: npm install --no-save --no-package-lock vitest@^4.1.0 @cloudflare/vitest-plugin@^1.0.0 wrangler@4
+        run: npm install --no-audit --no-fund --save-dev vitest@^4.1.0 @cloudflare/vitest-plugin@^1.0.0 wrangler@4
       - name: Run FORGE Durable Object tests in workerd
         run: npx vitest run --config vitest.forge.config.mjs
