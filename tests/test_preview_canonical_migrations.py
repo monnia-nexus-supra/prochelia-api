@@ -436,6 +436,97 @@ assert db.execute("SELECT status FROM missions WHERE id='mission-b'").fetchone()
 assert tenant_rows(
     "SELECT id FROM clients WHERE tenant_id = ?", "org-a"
 ) == [("client-a",)], "Unassigned historical rows must not leak into a tenant"
+
+# Invitation schema regression: manager-only creation, email binding, one-time acceptance,
+# tenant-scoped audit and append-only records. All actors and addresses are synthetic.
+db.execute(
+    """INSERT INTO organization_invitations
+       (id,organization_id,email_normalized,intended_role,token_sha256,idempotency_key,invited_by_user_id,expires_at)
+       VALUES ('invite-client-a','org-a','new-client@example.invalid','CLIENT',?,'invite-idempotency-0001','user-a','2099-01-01T00:00:00Z')""",
+    ("a" * 43,),
+)
+db.execute(
+    """INSERT INTO organization_invitation_events
+       (id,invitation_id,organization_id,actor_user_id,event_type,reason_code)
+       VALUES ('invite-event-created','invite-client-a','org-a','user-a','CREATED','MANAGER_INVITATION')"""
+)
+try:
+    db.execute(
+        """INSERT INTO organization_invitations
+           (id,organization_id,email_normalized,intended_role,token_sha256,idempotency_key,invited_by_user_id,expires_at)
+           VALUES ('invite-client-a-duplicate','org-a','new-client@example.invalid','CLIENT',?,'invite-idempotency-0002','user-a','2099-01-01T00:00:00Z')""",
+        ("b" * 43,),
+    )
+    raise AssertionError("Only one pending invitation per tenant/email must be allowed.")
+except sqlite3.IntegrityError:
+    pass
+try:
+    db.execute(
+        """INSERT INTO organization_invitations
+           (id,organization_id,email_normalized,intended_role,token_sha256,idempotency_key,invited_by_user_id,expires_at)
+           VALUES ('invite-cross-tenant','org-a','cross@example.invalid','CLIENT',?,'invite-idempotency-0003','user-b','2099-01-01T00:00:00Z')""",
+        ("c" * 43,),
+    )
+    raise AssertionError("A manager from another tenant must not create invitations.")
+except sqlite3.IntegrityError:
+    pass
+try:
+    db.execute(
+        """INSERT INTO organization_invitations
+           (id,organization_id,email_normalized,intended_role,token_sha256,idempotency_key,invited_by_user_id,expires_at)
+           VALUES ('invite-unassigned','org-a','unassigned-invite@example.invalid','CLIENT',?,'invite-idempotency-0004','user-unassigned','2099-01-01T00:00:00Z')""",
+        ("d" * 43,),
+    )
+    raise AssertionError("A non-member must not create tenant invitations.")
+except sqlite3.IntegrityError:
+    pass
+
+db.execute(
+    """INSERT INTO users (id,role,email,first_name,last_name,password_hash,status)
+       VALUES ('invited-client','client','new-client@example.invalid','New','Client','TEST_ONLY_NOT_AUTHENTICATABLE','active')"""
+)
+db.execute(
+    """INSERT INTO organization_memberships
+       (id,organization_id,user_id,role,status,invited_by_user_id,activated_at)
+       VALUES ('membership-invited-client','org-a','invited-client','CLIENT','active','user-a',CURRENT_TIMESTAMP)"""
+)
+db.execute(
+    "INSERT INTO clients (id,user_id,tenant_id) VALUES ('client-invited','invited-client','org-a')"
+)
+db.execute(
+    """INSERT INTO organization_resource_links
+       (id,organization_id,resource_type,resource_id,status,linked_by_user_id)
+       VALUES ('link-invited-client','org-a','client','client-invited','active','user-a')"""
+)
+db.execute(
+    """UPDATE organization_invitations
+          SET status='ACCEPTED',accepted_user_id='invited-client',accepted_at=CURRENT_TIMESTAMP
+        WHERE id='invite-client-a'"""
+)
+db.execute(
+    """INSERT INTO organization_invitation_events
+       (id,invitation_id,organization_id,actor_user_id,event_type,reason_code)
+       VALUES ('invite-event-accepted','invite-client-a','org-a','invited-client','ACCEPTED','INVITEE_ACCEPTED')"""
+)
+assert db.execute(
+    "SELECT status,accepted_user_id FROM organization_invitations WHERE id='invite-client-a'"
+).fetchone() == ("ACCEPTED","invited-client")
+try:
+    db.execute("UPDATE organization_invitations SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP WHERE id='invite-client-a'")
+    raise AssertionError("Accepted invitations must be terminal.")
+except sqlite3.IntegrityError:
+    pass
+try:
+    db.execute("UPDATE organization_invitation_events SET reason_code='ALTERED' WHERE id='invite-event-created'")
+    raise AssertionError("Invitation events must be append-only.")
+except sqlite3.IntegrityError:
+    pass
+try:
+    db.execute("DELETE FROM organization_invitation_events WHERE id='invite-event-created'")
+    raise AssertionError("Invitation events must not be deleted.")
+except sqlite3.IntegrityError:
+    pass
+
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 print(f"PASS: all {len(EXPECTED)} canonical Preview migrations apply from an empty D1 database; resource-link table/indexes present; {len(TENANT_SCOPED_TABLES)} nullable tenant FKs/indexes verified; synthetic A/B read/write isolation + foreign_key_check=0.")
