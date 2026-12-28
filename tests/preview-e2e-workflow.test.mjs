@@ -15,7 +15,7 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
 test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment by frontend commit", () => {
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
   assert.doesNotMatch(workflow, /PAGES_PREVIEW_COMMIT: [a-f0-9]{40}/);
-  assert.match(workflow, /deployments\?env=preview&per_page=20/);
+  assert.match(workflow, /deployments\?env=preview&page=\$page&per_page=25/);\n  assert.match(workflow, /while \[\[ "\$page" -le 200 \]\]/);\n  assert.match(workflow, /page_count.*-eq 25/);
   assert.ok(workflow.includes("belybuz/i18n-coverage-truth-20261226"));
   assert.ok(workflow.includes("latest_stage.status == \"success\""));
   assert.ok(workflow.includes("services.NEXUS_SUPRA.service == $nexus"));
@@ -27,7 +27,7 @@ test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment 
   assert.doesNotMatch(workflow, /PREVIEW_DB_ID: 04f52830-ef5a-4f17-a640-42bbc2381bba/);
 });
 
-test("Pages binding mismatch diagnostics expose only non-secret deployment metadata", () => {
+test("Pages deployment discovery paginates safely within Cloudflare per_page limits", () => {\n  assert.match(workflow, /per_page=25/);\n  assert.match(workflow, /page=\$page/);\n  assert.match(workflow, /page_count.*-eq 25/);\n  assert.match(workflow, /bounded 200-page scan/);\n});\n\ntest("Pages binding mismatch diagnostics expose only non-secret deployment metadata", () => {
   const marker = "Safe metadata diagnostic follows.";
   const start = workflow.indexOf(marker);
   assert.notEqual(start, -1, "safe mismatch diagnostic must exist");
