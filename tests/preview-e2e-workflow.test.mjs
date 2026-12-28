@@ -12,17 +12,27 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
 });
 
-test("Preview E2E pins the isolated D1 and discovers the exact Pages deployment by frontend commit", async () => {
+test("Preview E2E pins the isolated D1 and discovers the current Pages deployment dynamically", () => {
   assert.match(workflow, /PREVIEW_DB_ID: e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
-  assert.match(workflow, /PAGES_PREVIEW_COMMIT: d97ed3bb26babba6c92ab4d1815574fb3ec1c358/);
-  assert.match(workflow, /deployments\?env=preview&per_page=20/);
-  assert.match(workflow, /\.result\.services\.PROCHELIA_API\.service == \$worker/);
-  assert.match(workflow, /PAGES_PREVIEW_URL=%s/);
-  const wrangler = await readFile(new URL("../scripts/generate-preview-wrangler-config.mjs", import.meta.url), "utf8");
-  assert.ok(wrangler.includes("\"https://d8958074.prochelia.pages.dev\""));
+  assert.doesNotMatch(workflow, /PAGES_PREVIEW_COMMIT: [a-f0-9]{40}/);
+  assert.ok(workflow.includes("deployments?env=preview&page=$page&per_page=25"));
+  assert.ok(workflow.includes('while [[ "$page" -le 200 ]]'));
+  assert.ok(workflow.includes('[[ "$page_count" -eq 25 ]]'));
+  assert.ok(workflow.includes("belybuz/i18n-coverage-truth-20261226"));
+  assert.ok(workflow.includes('latest_stage.status == "success"'));
+  assert.ok(workflow.includes("services.NEXUS_SUPRA.service == $nexus"));
+  assert.ok(workflow.includes("sort_by(.created_on)"));
+  assert.ok(workflow.includes(".result.services.PROCHELIA_API.service == $worker"));
+  assert.ok(workflow.includes("PAGES_PREVIEW_URL=%s"));
   assert.doesNotMatch(workflow, /PAGES_DEPLOYMENT_ID/);
   assert.doesNotMatch(workflow, /\.result\.d1_databases\.DB\.id/);
   assert.doesNotMatch(workflow, /PREVIEW_DB_ID: 04f52830-ef5a-4f17-a640-42bbc2381bba/);
+});
+
+test("Pages deployment discovery paginates safely within Cloudflare per_page limits", () => {
+  assert.ok(workflow.includes("per_page=25"));
+  assert.ok(workflow.includes("page=$page"));
+  assert.ok(workflow.includes("bounded 200-page scan"));
 });
 
 test("Pages binding mismatch diagnostics expose only non-secret deployment metadata", () => {
@@ -122,4 +132,14 @@ test("Preview directory E2E authenticates two tenants and proves isolation throu
 test("Each synthetic tenant organization is created by its own tenant manager",()=>{
   assert.ok(workflow.includes("q(organizationId),q('BELYBUZ E2E Synthetic'),q('BELYBUZ E2E Synthetic'),q('FR'),q('active'),q(managerId)"));
   assert.ok(workflow.includes("q(foreignOrganizationId),q('BELYBUZ E2E Foreign Synthetic'),q('BELYBUZ E2E Foreign Synthetic'),q('FR'),q('active'),q(foreignManagerId)"));
+});
+
+test("Preview E2E never reads global directory counts to calculate tenant-scoped offsets", () => {
+  assert.match(workflow, /E2E_CLIENT_OFFSET=0/);
+  assert.match(workflow, /E2E_INTERVENANT_OFFSET=0/);
+  assert.doesNotMatch(workflow, /SELECT \\(SELECT COUNT\\(\\*\\) FROM clients\\)/);
+  assert.doesNotMatch(workflow, /SELECT \\(SELECT COUNT\\(\\*\\) FROM intervenants\\)/);
+  assert.match(workflow, /INSERT INTO organizations/);
+  assert.match(workflow, /INSERT INTO organization_resource_links/);
+  assert.match(workflow, /foreignManagerToken/);
 });
