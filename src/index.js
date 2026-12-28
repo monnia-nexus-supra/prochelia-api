@@ -166,7 +166,7 @@ async function getSessionUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256Base64url(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.role, u.email, u.first_name, u.last_name, u.phone, u.status, u.preferred_language, u.created_at, u.updated_at,
+    `SELECT u.id, u.role, u.email, u.first_name, u.last_name, u.phone, u.status, u.created_at, u.updated_at,
             s.id AS session_id
        FROM sessions s
        JOIN users u ON u.id = s.user_id
@@ -176,7 +176,7 @@ async function getSessionUser(request, env) {
   ).bind(tokenHash).first();
   if (!row) return null;
   if (row.status !== 'active') return null;
-  return { user: safeUser(row), session_id: row.session_id, token_hash: tokenHash };
+  return { user: { ...safeUser(row), preferred_language: await getPreferredLanguage(env, row.id) }, session_id: row.session_id, token_hash: tokenHash };
 }
 
 // Verify tenant columns before any organization-wide operational read.
@@ -322,7 +322,7 @@ async function login(request, env) {
   }
 
   const user = await env.DB.prepare(
-    `SELECT id, role, email, first_name, last_name, phone, status, preferred_language, created_at, updated_at, password_hash
+    `SELECT id, role, email, first_name, last_name, phone, status, created_at, updated_at, password_hash
        FROM users WHERE email = ? LIMIT 1`
   ).bind(email).first();
 
@@ -334,8 +334,9 @@ async function login(request, env) {
   await env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND expires_at <= CURRENT_TIMESTAMP`).bind(user.id).run();
 
   const token = await createSession(env, user.id);
+  const preferredLanguage = await getPreferredLanguage(env, user.id);
   return json(
-    { ok: true, version: VERSION, user: safeUser(user), session: { authenticated: true, expires_in: SESSION_TTL_SECONDS } },
+    { ok: true, version: VERSION, user: safeUser({ ...user, preferred_language: preferredLanguage }), session: { authenticated: true, expires_in: SESSION_TTL_SECONDS } },
     200,
     { 'set-cookie': sessionCookie(token) }
   );
@@ -361,30 +362,47 @@ async function me(request, env) {
 // Per-account preference: French is the fallback; each authenticated user changes only their own setting.
 const SUPPORTED_ACCOUNT_LANGUAGES = new Set(["fr","en","ar","kab","ary","zgh","tzm","rif","shi","ber","wo","sw","ha","yo","ig","am","om","so","zu","xh","af","st","tn","ts","ve","nr","nso","rw","rn","sn","ny","mg","ln","kg","sg","ff","bm","ee","ak","tw","gaa","lg","lu","ti","gez","dz","mfe","pcm","kri","luy","mer","kam","ki","mas","vai","men","tem","fat","fon","mos","bci","dyu","sus","man","jgo","bss","dua","ewo","bas","ksf","tiv","efi","ann","bin","ach","lgg","es","pt","pt-br","de","it","nl","sv","no","da","fi","is","pl","cs","sk","sl","hr","sr","bs","mk","bg","ro","hu","el","tr","az","hy","ka","ru","uk","be","kk","uz","ky","tg","tk","fa","ur","ps","hi","bn","pa","gu","mr","ne","si","ta","te","kn","ml","th","lo","km","my","vi","id","ms","tl","zh","zh-hans","zh-hant","ja","ko","mn","he","yi","ku","sd","dv","jv","su","ceb","haw","mi","sm","to","fj","pap","ht","qu","gn","ay","nah","eu","ca","gl","cy","ga","gd","mt","lb","fo","sq","et","lv","lt"]);
 
-async function updateLanguagePreference(request, env) {
-  if (!env.DB) return json({ ok: false, database: false, error: 'DATABASE_REQUIRED', version: VERSION }, 503);
-  const auth = await getSessionUser(request, env);
-  if (!auth) return json({ ok: false, authenticated: false, error: 'UNAUTHENTICATED', version: VERSION }, 401);
+export async function getPreferredLanguage(env, userId) {
+  try {
+    const row = await env.DB.prepare("SELECT preferred_language FROM users WHERE id = ? LIMIT 1").bind(userId).first();
+    return SUPPORTED_ACCOUNT_LANGUAGES.has(row?.preferred_language) ? row.preferred_language : "fr";
+  } catch {
+    // Keep authentication compatible with Preview schemas before migration 0033.
+    return "fr";
+  }
+}
+
+export async function updateLanguagePreference(request, env, resolveSession = getSessionUser) {
+  if (request.method !== "PATCH") return json({ ok: false, error: "METHOD_NOT_ALLOWED", version: VERSION }, 405, { allow: "PATCH" });
+  if (!env?.DB) return json({ ok: false, database: false, error: "DATABASE_REQUIRED", version: VERSION }, 503);
+  let auth;
+  try { auth = await resolveSession(request, env); } catch { auth = null; }
+  if (!auth?.user?.id) return json({ ok: false, authenticated: false, error: "UNAUTHENTICATED", version: VERSION }, 401);
 
   const body = await readJson(request);
-  const language = typeof body?.language === 'string' ? body.language.trim().toLowerCase() : '';
-  if (!SUPPORTED_ACCOUNT_LANGUAGES.has(language)) {
-    return json({ ok: false, error: 'UNSUPPORTED_LANGUAGE', allowed: [...SUPPORTED_ACCOUNT_LANGUAGES], version: VERSION }, 400);
+  const language = typeof body?.language === "string" ? body.language.trim().toLowerCase() : "";
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).some(key => key !== "language") || !SUPPORTED_ACCOUNT_LANGUAGES.has(language)) {
+    return json({ ok: false, error: "UNSUPPORTED_LANGUAGE", version: VERSION }, 400);
   }
 
-  const result = await env.DB.prepare(
-    "UPDATE users SET preferred_language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'active'"
-  ).bind(language, auth.user.id).run();
-  if (Number(result?.meta?.changes || 0) !== 1) {
-    return json({ ok: false, error: 'LANGUAGE_PREFERENCE_NOT_SAVED', version: VERSION }, 409);
+  try {
+    const result = await env.DB.prepare(
+      "UPDATE users SET preferred_language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'active'"
+    ).bind(language, auth.user.id).run();
+    if (Number(result?.meta?.changes || 0) !== 1) {
+      return json({ ok: false, error: "LANGUAGE_PREFERENCE_NOT_SAVED", version: VERSION }, 409);
+    }
+    return json({
+      ok: true,
+      version: VERSION,
+      preferred_language: language,
+      user: { ...auth.user, preferred_language: language }
+    });
+  } catch {
+    // The write is closed until migration 0033 adds the persisted preference column.
+    return json({ ok: false, error: "LANGUAGE_PREFERENCE_NOT_READY", version: VERSION }, 503);
   }
-
-  return json({
-    ok: true,
-    version: VERSION,
-    preferred_language: language,
-    user: { ...auth.user, preferred_language: language }
-  });
 }
 
 
