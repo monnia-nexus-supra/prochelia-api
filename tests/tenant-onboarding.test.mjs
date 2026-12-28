@@ -55,6 +55,7 @@ test("organization invitations store only a hash and are limited to CLIENT or PR
   assert.equal(insertValues[4],"hashed:"+payload.invite_token);
   assert.equal(insertValues.includes(payload.invite_token),false);
   assert.match(insertSql,/datetime\('now','\+72 hours'\)/);
+  assert.match(insertSql,/created_at>=datetime\('now','-1 hour'\)\) < 20/);
 });
 
 test("invitation acceptance requires an adult declaration and creates the user, membership, profile and session atomically", async () => {
