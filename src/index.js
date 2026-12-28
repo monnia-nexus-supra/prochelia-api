@@ -1,5 +1,6 @@
 import { handleV7Route } from "./v7-routes.js";
 import { homeServicesEvidenceRoutes } from "./home-service-evidence-routes.js";
+import { handleTenantOnboardingRoute } from "./tenant-onboarding.js";
 // PROCHÉLIA — INDEX BACKEND CONSOLIDÉ UNIQUE
 // Référence de consolidation : V14.1 Finance + sécurité/RBAC existants.
 // Généré le 19/10/2026. À déployer uniquement après recette avec la vraie base D1.
@@ -2047,6 +2048,13 @@ export async function homeServicesStatus(request, env, resolveSession = getSessi
 
 async function handleBase(request, env) {
   const url = new URL(request.url);
+
+  const onboardingResponse = await handleTenantOnboardingRoute(request, env, {
+    getSessionUser, resolveFinanceTenantContext, readJson, json, clean,
+    normalizeEmail, validEmail, validPassword, hashPassword, sha256Base64url,
+    sessionCookie, SESSION_TTL_SECONDS
+  });
+  if (onboardingResponse) return onboardingResponse;
 
   const isHomeServicesRoute = url.pathname.startsWith("/api/home-services/");
   const isHomeServicesStatus = url.pathname === "/api/home-services/status";
@@ -4448,7 +4456,7 @@ async function organizationMemberships(request,env){
     const result=await env.DB.prepare(`SELECT o.id AS organization_id,o.display_name,o.legal_name,m.role AS membership_role
       FROM organization_memberships m JOIN organizations o ON o.id=m.organization_id
       WHERE m.user_id=? AND m.status='active' AND o.status='active'
-        AND m.role IN ('OWNER','MANAGER','FINANCE')
+        AND m.role IN ('OWNER','MANAGER','FINANCE','CLIENT','PROVIDER')
       ORDER BY o.display_name,o.id LIMIT 50`).bind(auth.user.id).all();
     return json({ok:true,version:VERSION,support_enabled:env.SUPPORT_WORKSPACE_ENABLED==='true'&&request.headers.get('x-belybuz-support-enabled')==='true',organizations:(result.results||[]).map(row=>({
       id:row.organization_id,
