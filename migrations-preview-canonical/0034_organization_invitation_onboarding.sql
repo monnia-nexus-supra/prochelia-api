@@ -1,7 +1,8 @@
--- BELYBUZ — tenant-scoped, email-delivered invitations for CLIENT and PROVIDER onboarding.
--- Only a SHA-256 digest of the one-time token is persisted. Delivery is performed by a
--- configured transactional-mail adapter; the raw token must never be logged or stored.
+-- BELYBUZ — tenant-scoped, invitation-only onboarding for CLIENT and PROVIDER accounts.
+-- The 256-bit bearer token is stored only as a SHA-256 digest. The raw token is returned
+-- once to the authenticated OWNER/MANAGER for sharing through a private channel.
 -- This migration does not enable invitations or alter existing memberships.
+ALTER TABLE users ADD COLUMN adult_confirmed_at TEXT;
 
 CREATE TABLE IF NOT EXISTS organization_invitations (
   id TEXT PRIMARY KEY NOT NULL,
@@ -147,4 +148,40 @@ CREATE TRIGGER IF NOT EXISTS trg_org_invitation_no_delete
 BEFORE DELETE ON organization_invitations
 BEGIN
   SELECT RAISE(ABORT,'ORG_INVITATIONS_ARE_AUDIT_RECORDS');
+END;
+
+
+CREATE TRIGGER IF NOT EXISTS trg_org_invitation_accept_requires_confirmed_linked_profile
+BEFORE UPDATE OF status,accepted_user_id,accepted_at ON organization_invitations
+WHEN NEW.status='ACCEPTED' AND NOT EXISTS (
+  SELECT 1
+    FROM users u
+   WHERE u.id=NEW.accepted_user_id
+     AND u.role=lower(NEW.intended_role)
+     AND u.status='active'
+     AND u.adult_confirmed_at IS NOT NULL
+     AND (
+       (NEW.intended_role='CLIENT' AND EXISTS (
+         SELECT 1
+           FROM clients c
+           JOIN organization_resource_links l
+             ON l.resource_type='client' AND l.resource_id=c.id
+          WHERE c.user_id=u.id
+            AND l.organization_id=NEW.organization_id
+            AND l.status='active'
+       ))
+       OR
+       (NEW.intended_role='PROVIDER' AND EXISTS (
+         SELECT 1
+           FROM intervenants p
+           JOIN organization_resource_links l
+             ON l.resource_type='intervenant' AND l.resource_id=p.id
+          WHERE p.user_id=u.id
+            AND l.organization_id=NEW.organization_id
+            AND l.status='active'
+       ))
+     )
+)
+BEGIN
+  SELECT RAISE(ABORT,'ORG_INVITATION_ACCEPTANCE_REQUIRES_CONFIRMED_LINKED_PROFILE');
 END;
