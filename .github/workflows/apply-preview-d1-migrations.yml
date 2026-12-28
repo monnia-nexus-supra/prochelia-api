@@ -186,12 +186,12 @@ jobs:
           if not remote and not non_internal:
               print("PASS: empty EU Preview D1; all 35 migrations pending.")
           elif registry_present and remote == previous:
-              print("PASS: exact 26-entry baseline; migrations 0026–0032 pending.")
+              print("PASS: exact 26-entry baseline; migrations 0026–0034 pending.")
           elif registry_present and remote == applied_0026:
               required={"idx_org_resource_links_org","idx_org_resource_links_resource"}
               if not table or any(name not in by_name for name in required):
                   raise SystemExit("::error::Recorded 0026 baseline has unexpected resource-link schema.")
-              print("PASS: exact 27-entry post-0026 baseline; 0027–0032 pending.")
+              print("PASS: exact 27-entry post-0026 baseline; 0027–0034 pending.")
           elif registry_present and remote == applied_0032:
               print("PASS: exact 33-entry pre-0033 baseline; migrations 0033–0034 pending.")
           elif registry_present and remote == applied_0033:
