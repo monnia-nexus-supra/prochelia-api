@@ -26,6 +26,7 @@ test("Preview deploy pins isolated Worker and Preview D1, never production", () 
   assert.match(generator, /preview\.name === production\.name/);
   assert.match(generator, /APP_ENV:\s*"preview"/);
   assert.match(generator, /BELYBUZ_HOME_SERVICES_ENABLED:\s*"false"/);
+  assert.match(generator, /BELYBUZ_CLIENT_ONBOARDING_ENABLED:\s*"true"/);
   assert.match(generator, /binding:\s*"HOME_SERVICE_EVIDENCE"/);
   assert.match(generator, /belybuz-home-services-evidence-preview-eu/);
   assert.doesNotMatch(workflow, /keep_vars|--keep-vars/);
@@ -80,6 +81,7 @@ test("Preview deployment config generator emits only isolated EU Preview binding
     assert.equal(generated.name, "prochelia-api-preview");
     assert.equal(generated.vars.APP_ENV, "preview");
     assert.equal(generated.vars.BELYBUZ_HOME_SERVICES_ENABLED, "false");
+    assert.equal(generated.vars.BELYBUZ_CLIENT_ONBOARDING_ENABLED, "true");
     assert.equal(generated.d1_databases[0].database_id, "e3cf167c-37e1-4d72-9ac6-b3e27c14b97f");
     assert.equal(generated.r2_buckets[0].bucket_name, "prochelia-preview-backups-eu-locked");
     assert.equal(generated.r2_buckets[0].jurisdiction, "eu");
