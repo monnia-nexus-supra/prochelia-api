@@ -98,7 +98,8 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
   assert.match(workflow, /all 35 migrations pending/);
   assert.match(workflow, /migrations 0026–0032 pending/);
-  assert.match(workflow, /migration 0033 pending/);
+  assert.match(workflow, /migrations 0033–0034 pending/);
+  assert.match(workflow, /migration 0034 pending/);
   assert.match(workflow, /SELECT type, name, sql FROM sqlite_master ORDER BY type, name/);
   assert.match(workflow, /registry_present/);
   assert.match(workflow, /non_internal/);
@@ -191,7 +192,15 @@ test("Preview migration workflow verifies every persisted approval table, index 
     "trg_supra_approval_events_no_update",
     "trg_supra_approval_events_no_delete",
     "trg_supra_approval_status_transitions",
-    "trg_supra_approval_status_evidence"
+    "trg_supra_approval_status_evidence",
+    "organization_invitations", "organization_invitation_events",
+    "idx_org_invitations_one_pending_email", "idx_org_invitations_status_expiry",
+    "idx_org_invitations_inviter_created", "idx_org_invitation_events_timeline",
+    "trg_org_invitation_authorized_inviter", "trg_org_invitation_initial_pending",
+    "trg_org_invitation_identity_immutable", "trg_org_invitation_terminal",
+    "trg_org_invitation_accept_requires_membership", "trg_org_invitation_email_matches_user",
+    "trg_org_invitation_event_actor_scope", "trg_org_invitation_events_no_update",
+    "trg_org_invitation_events_no_delete", "trg_org_invitation_no_delete"
   ]) assert.ok(workflow.includes(name), `missing persisted approval schema verification: ${name}`);
   assert.match(workflow, /len\(actual_triggers\) != 84/);
 });
