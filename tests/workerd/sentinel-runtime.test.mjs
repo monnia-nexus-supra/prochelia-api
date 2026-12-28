@@ -45,20 +45,18 @@ describe("SENTINEL Durable Object on Cloudflare workerd", () => {
   });
 
   it("persists events, handles exact replay and rejects conflicting event IDs", async () => {
-    const stub = runtimeFor("persistence-" + crypto.randomUUID());
+    const id = env.SENTINEL_RUNTIME.idFromName("persistence-" + crypto.randomUUID());
+    const stub = env.SENTINEL_RUNTIME.get(id);
     const item = heartbeat(EVENT_ID());
     const first = await call(stub, "/internal/events", { method: "POST", body: item });
     expect(first.response.status).toBe(201);
     expect(first.payload.duplicate).toBe(false);
 
-    const replay = await call(runtimeFor("persistence-" + stub.id.toString()), "/internal/events", {
-      method: "POST", body: item
-    });
-    // The second call below uses the same durable object identity via the same stub.
-    const exactReplay = await call(stub, "/internal/events", { method: "POST", body: item });
+    // Reacquire the stub from the same Durable Object ID to verify persisted state.
+    const restartedStub = env.SENTINEL_RUNTIME.get(id);
+    const exactReplay = await call(restartedStub, "/internal/events", { method: "POST", body: item });
     expect(exactReplay.response.status).toBe(200);
     expect(exactReplay.payload.duplicate).toBe(true);
-    expect(replay.response.status).toBe(201);
 
     const conflict = await call(stub, "/internal/events", {
       method: "POST", body: { ...item, status: "DEGRADED" }
