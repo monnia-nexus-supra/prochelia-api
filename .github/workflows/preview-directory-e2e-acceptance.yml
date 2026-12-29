@@ -365,7 +365,11 @@ jobs:
           const onboardingEdge = await fetch(pages + '/api/client-onboarding/edge-status', { redirect: 'manual' });
           const onboardingEdgeBody = await onboardingEdge.json().catch(() => ({}));
           if (onboardingEdge.status !== 200 || onboardingEdgeBody.enabled !== false) {
-            throw new Error('Pages Preview client onboarding feature gate must remain explicitly disabled for this acceptance run');
+            throw new Error(
+              'Pages Preview client onboarding gate mismatch: expected HTTP 200 and enabled=false; ' +
+              'got HTTP ' + onboardingEdge.status + ' and enabled=' + String(onboardingEdgeBody.enabled) +
+              (onboardingEdgeBody.error ? ' (' + String(onboardingEdgeBody.error) + ')' : '')
+            );
           }
           // This E2E is a read-only/negative-authorization acceptance pass.
           // It verifies locked onboarding without creating an invitation or account.
