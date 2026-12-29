@@ -64,3 +64,15 @@ test("Preview acceptance exercises the Pages BFF and the Worker with the same sy
   assert.match(workflow, /PAGES_PREVIEW_URL/);
   assert.match(workflow, /Pages BFF and Preview Worker/);
 });
+
+test("Preview directory fixtures carry tenant ownership and guaranteed relation cleanup", () => {
+  assert.match(workflow, /INSERT INTO organizations/);
+  assert.match(workflow, /INSERT INTO organization_memberships/);
+  assert.match(workflow, /role, status, invited_by_user_id, activated_at/);
+  assert.match(workflow, /INSERT INTO clients \(id,user_id,tenant_id,/);
+  assert.match(workflow, /INSERT INTO intervenants \(id,user_id,tenant_id,/);
+  assert.match(workflow, /INSERT INTO organization_resource_links/);
+  assert.match(workflow, /DELETE FROM organization_resource_links/);
+  assert.match(workflow, /DELETE FROM organization_memberships/);
+  assert.match(workflow, /DELETE FROM organizations/);
+});
