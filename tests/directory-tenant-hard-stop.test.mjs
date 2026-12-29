@@ -2,34 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-const paths = [
-  ["/api/clients", "TENANT_SCOPED_CLIENT_DIRECTORY_READ_NOT_READY"],
-  ["/api/intervenants", "TENANT_SCOPED_INTERVENANT_DIRECTORY_READ_NOT_READY"]
-];
+const paths = ["/api/clients", "/api/intervenants"];
 
-for (const [path, expectedError] of paths) {
-  test(path + " fails closed until directory queries are organization-scoped", async () => {
+for (const path of paths) {
+  test(path + " reaches authentication instead of the obsolete tenant hard-stop", async () => {
     let databaseTouched = false;
     const env = {
       DB: {
         prepare() {
           databaseTouched = true;
-          throw new Error("Directory hard-stop must run before any D1 query");
+          throw new Error("Unauthenticated directory requests must stop before D1 access");
         }
       }
     };
-    const response = await worker.fetch(new Request("https://api.example.test" + path, {
-      headers: {
-        cookie: "prochelia_session=fixture",
-        "x-organization-id": "org-fixture"
-      }
-    }), env);
+    const response = await worker.fetch(new Request("https://api.example.test" + path), env);
     const body = await response.json();
 
-    assert.equal(response.status, 503);
-    assert.equal(body.error, expectedError);
-    assert.equal(body.read_enabled, false);
-    assert.equal(body.write_enabled, false);
+    assert.equal(response.status, 401);
+    assert.equal(body.error, "UNAUTHENTICATED");
     assert.equal(databaseTouched, false);
   });
 }
