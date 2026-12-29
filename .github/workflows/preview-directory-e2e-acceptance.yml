@@ -1,12 +1,6 @@
 name: PROCHÉLIA — Preview directory API end-to-end acceptance
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirmation:
-        description: "Type RUN_PREVIEW_DIRECTORY_E2E to seed synthetic Preview data and test the live Pages-to-Worker path"
-        required: true
-        type: string
   workflow_call:
     inputs:
       run_preview_e2e:
@@ -31,10 +25,7 @@ jobs:
         github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
         github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
       ) &&
-      (
-        inputs.run_preview_e2e == true ||
-        (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_PREVIEW_DIRECTORY_E2E')
-      )
+      inputs.run_preview_e2e == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
