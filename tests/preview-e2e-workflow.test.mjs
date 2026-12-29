@@ -21,7 +21,7 @@ test("Preview E2E pins the isolated D1 and discovers the current Pages deploymen
   assert.ok(workflow.includes("deployments?env=preview&page=$page&per_page=25"));
   assert.ok(workflow.includes('while [[ "$page" -le 200 ]]'));
   assert.ok(workflow.includes('[[ "$page_count" -eq 25 ]]'));
-  assert.ok(workflow.includes("belybuz/i18n-coverage-truth-20261226"));
+  assert.ok(workflow.includes("fix/home-services-workbench-pagination-20261225"));
   assert.ok(workflow.includes('latest_stage.status == "success"'));
   assert.ok(workflow.includes("services.NEXUS_SUPRA.service == $nexus"));
   assert.ok(workflow.includes("sort_by(.created_on)"));
