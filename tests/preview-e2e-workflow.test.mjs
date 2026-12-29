@@ -5,8 +5,8 @@ import { readFile } from "node:fs/promises";
 const workflow = await readFile(new URL("../.github/workflows/preview-directory-e2e-acceptance.yml", import.meta.url), "utf8");
 
 test("Preview E2E is gated by explicit confirmation or a successful isolated Preview deployment", () => {
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /RUN_PREVIEW_DIRECTORY_E2E/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /inputs.run_preview_e2e == true/);
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
@@ -15,7 +15,6 @@ test("Preview E2E is gated by explicit confirmation or a successful isolated Pre
   assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
   assert.ok(workflow.includes("refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228"));
   assert.ok(workflow.includes("inputs.run_preview_e2e == true"));
-  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
 });
 
 test("Preview E2E pins the isolated D1 and discovers the current Pages deployment dynamically", () => {
