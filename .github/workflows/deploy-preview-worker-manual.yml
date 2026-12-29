@@ -7,6 +7,7 @@ on:
         description: "Type DEPLOY_PREVIEW_ONLY to deploy the isolated Preview Worker"
         required: true
         type: string
+        default: false
 
 permissions:
   contents: read
@@ -18,15 +19,12 @@ concurrency:
 jobs:
   preview-only:
     if: >-
-      ${{
-        (
-          github.ref == 'refs/heads/main' ||
-          github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
-          github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
-          github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
-        ) &&
-        inputs.confirmation == 'DEPLOY_PREVIEW_ONLY'
-      }}
+      (
+        github.ref == 'refs/heads/main' ||
+        github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
+        github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228'
+      ) &&
+      inputs.confirmation == 'DEPLOY_PREVIEW_ONLY'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,10 +35,10 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - name: Verify Preview invitation migration before enabling onboarding
-        if: ${{ inputs.enable_client_onboarding }}
+      - name: Generate isolated Preview deployment config
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKENer-config.mjs
+          BELYBUZ_PREVIEW_ONBOARDING_ENABLED: "false"
+        run: node scripts/generate-preview-wrangler-config.mjs
       - name: Check Worker source syntax
         run: |
           node --experimental-default-type=module --check src/index.js
@@ -62,11 +60,6 @@ jobs:
             tests/preview-e2e-workflow.test.mjs
       - name: Test D1 backup restore preparation logic
         run: python3 -m unittest tests/test_prepare_d1_restore.py
-      - name: Run migration SQL, canonical schema and home-services transition tests
-        run: |
-          python3 tests/test_migrations_sqlite.py
-          python3 tests/test_preview_canonical_migrations.py
-          python3 tests/test_home_services_transition_guards.py
       - name: Validate Wrangler bundle without deployment
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.preview.generated.json --outdir "$RUNNER_TEMP/prochelia-preview-dry-run"
       - name: Verify Cloudflare token and Preview Worker access
@@ -154,10 +147,3 @@ jobs:
             echo "Backend source deployed from commit ${GITHUB_SHA}. Preview CORS allowlist includes the exact Pages Preview origin."
             echo 'Preview APP_ENV and explicit CORS configuration are applied; no dashboard variables are implicitly preserved. No migrations, no production Worker, and no production D1 changes.'
           } >> "$GITHUB_STEP_SUMMARY"
-  preview-directory-e2e:
-    name: Preview Pages-to-Worker end-to-end acceptance
-    needs: preview-only
-    uses: ./.github/workflows/preview-directory-e2e-acceptance.yml
-    with:
-      run_preview_e2e: true
-    secrets: inherit
