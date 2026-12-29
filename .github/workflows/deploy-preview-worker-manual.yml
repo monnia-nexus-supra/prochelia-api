@@ -60,6 +60,11 @@ jobs:
             tests/preview-e2e-workflow.test.mjs
       - name: Test D1 backup restore preparation logic
         run: python3 -m unittest tests/test_prepare_d1_restore.py
+      - name: Run migration SQL, canonical schema and home-services transition tests
+        run: |
+          python3 tests/test_migrations_sqlite.py
+          python3 tests/test_preview_canonical_migrations.py
+          python3 tests/test_home_services_transition_guards.py
       - name: Validate Wrangler bundle without deployment
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.preview.generated.json --outdir "$RUNNER_TEMP/prochelia-preview-dry-run"
       - name: Verify Cloudflare token and Preview Worker access
