@@ -205,8 +205,8 @@ jobs:
             q('Synthetic address '+i),q('E2E Test City'),q('00000'),q('Synthetic test fixture'),q('9999-12-31 23:59:59'),q('9999-12-31 23:59:59')
           ].join(',')+')').join(',\n');
           const linkValues = [
-            ...clientUsers.map((u,i)=>[prefix+'client-link-'+String(i).padStart(3,'0'),organizationId,'client',prefix+'client-'+String(i).padStart(3,'0'),managerId]),
-            [prefix+'provider-link',organizationId,'intervenant',prefix+'intervenant',managerId]
+            ...clientUsers.map((u,i)=>[prefix+'client-link-'+String(i).padStart(3,'0'),organizationId,'client',prefix+'client-'+String(i).padStart(3,'0'),'active',managerId]),
+            [prefix+'provider-link',organizationId,'intervenant',prefix+'intervenant','active',managerId]
           ].map(row=>'('+row.map(q).join(',')+')').join(',\n');
           const sessionValues = [
             [prefix+'manager-session',managerId,hash(managerToken)],
