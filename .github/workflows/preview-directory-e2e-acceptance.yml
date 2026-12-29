@@ -23,6 +23,7 @@ jobs:
         github.ref == 'refs/heads/main' ||
         github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
         github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
+        github.ref == 'refs/heads/fix/home-services-workbench-pagination-20261225' ||
         github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
       ) &&
       inputs.run_preview_e2e == true
@@ -87,7 +88,7 @@ jobs:
             page_file="$RUNNER_TEMP/pages-deployments-$page.json"
             cf_request "Pages Preview deployment list page $page" \
               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/prochelia/deployments?env=preview&page=$page&per_page=25" "$page_file"
-            page_selected="$(jq -cer --arg branch "belybuz/i18n-coverage-truth-20261226" --arg api "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" '
+            page_selected="$(jq -cer --arg branch "fix/home-services-workbench-pagination-20261225" --arg api "prochelia-api-preview" --arg nexus "belybuz-nexus-supra-preview" '
               [.result[]
                 | select(.environment == "preview")
                 | select(.deployment_trigger.metadata.branch == $branch)
