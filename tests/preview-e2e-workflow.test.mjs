@@ -9,9 +9,9 @@ test("Preview E2E is available only as a reusable final stage of the single Prev
   assert.match(workflow, /run_preview_e2e:/);
   assert.doesNotMatch(workflow, /workflow_dispatch:/);
   assert.doesNotMatch(workflow, /workflow_run:/);
-  assert.match(workflow, /inputs\\.run_preview_e2e == true/);
-  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/main'/);
-  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/fix\\/belybuz-invitation-guard-incremental-0035-20261228'/);
+  assert.ok(workflow.includes("inputs.run_preview_e2e == true"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/main'"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'"));
   assert.ok(workflow.includes("ref: ${{ github.sha }}"));
 });
 
