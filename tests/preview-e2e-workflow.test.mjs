@@ -4,15 +4,15 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/preview-directory-e2e-acceptance.yml", import.meta.url), "utf8");
 
-test("Preview E2E is gated by explicit confirmation or a successful isolated Preview deployment", () => {
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /RUN_PREVIEW_DIRECTORY_E2E/);
-  assert.match(workflow, /workflow_run:/);
-  assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
-  assert.match(workflow, /refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228/);
-  assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
+test("Preview E2E is available only as a reusable final stage of the single Preview workflow", () => {
+  assert.match(workflow, /workflow_call:/);
+  assert.match(workflow, /run_preview_e2e:/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /workflow_run:/);
+  assert.ok(workflow.includes("inputs.run_preview_e2e == true"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/main'"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'"));
+  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
 });
 
 test("Preview E2E pins the isolated D1 and discovers the current Pages deployment dynamically", () => {

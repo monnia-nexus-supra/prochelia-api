@@ -1,16 +1,13 @@
 name: PROCHÉLIA — Preview directory API end-to-end acceptance
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      confirmation:
-        description: "Type RUN_PREVIEW_DIRECTORY_E2E to seed synthetic Preview data and test the live Pages-to-Worker path"
-        required: true
-        type: string
-  workflow_run:
-    workflows:
-      - Deploy PROCHÉLIA API preview only (manual)
-    types: [completed]
+      run_preview_e2e:
+        description: "Run the Preview acceptance suite as the final stage of the single manual deployment workflow"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -24,17 +21,11 @@ jobs:
     if: >-
       (
         github.ref == 'refs/heads/main' ||
-        (github.event_name == 'workflow_dispatch' &&
-         (github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
-          github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228'))
+        github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
+        github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
+        github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
       ) &&
-      (
-        (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_PREVIEW_DIRECTORY_E2E') ||
-        (github.event_name == 'workflow_run' &&
-         github.event.workflow_run.event == 'workflow_dispatch' &&
-         github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.head_branch == 'main')
-      )
+      inputs.run_preview_e2e == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -44,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

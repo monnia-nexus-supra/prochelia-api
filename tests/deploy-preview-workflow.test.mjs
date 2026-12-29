@@ -15,11 +15,11 @@ const runtimeSmoke = await readFile(new URL("../.github/workflows/smoke-belybuz-
 test("Preview deploy is manual and allows only main or explicitly allowlisted Preview candidate branches with exact confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /DEPLOY_PREVIEW_ONLY/);
-  assert.match(workflow, /enable_client_onboarding:/);
-  assert.match(workflow, /default: false/);
-  assert.match(workflow, /Verify Preview invitation migration before enabling onboarding/);
-  assert.match(workflow, /0034_organization_invitation_onboarding\.sql/);
-  assert.match(workflow, /invitation_migration == 1/);
+  assert.doesNotMatch(workflow, /enable_client_onboarding:/);
+  assert.doesNotMatch(workflow, /inputs\.enable_client_onboarding/);
+  assert.match(workflow, /BELYBUZ_PREVIEW_ONBOARDING_ENABLED: "false"/);
+  assert.doesNotMatch(workflow, /Verify Preview invitation migration before enabling onboarding/);
+  assert.match(workflow, /fix\/belybuz-invitation-guard-incremental-0035-20261228/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
@@ -63,6 +63,9 @@ test("Preview deploy runs the complete security suite and dry-run before the onl
   assert.ok(tests >= 0 && dryRun > tests && deploy > dryRun);
   assert.match(workflow, /tests\/directory-api\.test\.js/);
   assert.match(workflow, /tests\/bootstrap-atomic\.test\.js/);
+  assert.match(workflow, /tests\/test_migrations_sqlite\.py/);
+  assert.match(workflow, /tests\/test_preview_canonical_migrations\.py/);
+  assert.match(workflow, /tests\/test_home_services_transition_guards\.py/);
   assert.match(workflow, /--dry-run/);
   assert.match(workflow, /wrangler@4 deploy --config wrangler\.preview\.generated\.json/);
   assert.match(workflow, /node scripts\/generate-preview-wrangler-config\.mjs/);
@@ -157,4 +160,13 @@ test("BELYBUZ Preview runtime smoke checks health, authentication gates and Page
   assert.match(runtimeSmoke, /test "\$status" = "200"/);
   assert.match(runtimeSmoke, /BELYBUZ_SUPPORT_PREVIEW_SMOKE:/);
   assert.doesNotMatch(runtimeSmoke, /(?:^|\s)-X\s*(?:POST|PUT|DELETE)\b|d1 migrations apply/i);
+});
+
+
+test("One manual Preview dispatch runs the Pages-to-Worker E2E as a dependent reusable job", () => {
+  assert.match(workflow, /preview-directory-e2e:/);
+  assert.match(workflow, /needs: preview-only/);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/preview-directory-e2e-acceptance\.yml/);
+  assert.match(workflow, /run_preview_e2e: true/);
+  assert.match(workflow, /secrets: inherit/);
 });

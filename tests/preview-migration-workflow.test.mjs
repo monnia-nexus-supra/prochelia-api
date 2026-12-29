@@ -6,10 +6,10 @@ const workflow = await readFile(new URL("../.github/workflows/apply-preview-d1-m
 const resourceLinksMigration = await readFile(new URL("../migrations-preview-canonical/0026_organization_resource_links.sql", import.meta.url), "utf8");
 const repairMigration = await readFile(new URL("../migrations-preview-canonical/0032_repair_organizations_status_index.sql", import.meta.url), "utf8");
 
-test("Preview migration is manually gated on main or the exact onboarding candidate branch", () => {
+test("Preview migration is manually gated on main or the exact reviewed onboarding candidate branches", () => {
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
-  assert.doesNotMatch(workflow, /github\.ref == 'refs\/heads\/fix\//);
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'"));
   assert.match(workflow, /inputs\.confirm_preview == 'APPLY_PREVIEW_ONLY'/);
   assert.match(workflow, /EXPECTED_DB_ID:\s*e3cf167c-37e1-4d72-9ac6-b3e27c14b97f/);
 });
@@ -46,7 +46,7 @@ test("Preview migration workflow validates the full canonical migration chain", 
     "0020_auth_login_rate_limits.sql",
     "0021_supra_audit_events.sql",
     "0022_supra_persisted_approvals.sql", "0023_organization_membership_foundation.sql",
-    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql"
+    "0024_nullable_tenant_scope_columns.sql", "0025_payment_tenant_scope.sql", "0026_organization_resource_links.sql", "0032_repair_organizations_status_index.sql", "0033_user_language_preference.sql", "0034_organization_invitation_onboarding.sql", "0035_invitation_acceptance_guard_hardening.sql"
   ];
   for (const migration of expected) assert.ok(workflow.includes(`"${migration}"`), `missing canonical migration ${migration}`);
 });
@@ -93,14 +93,15 @@ test("Preview post-migration verification checks identity, mission-security and 
   ]) assert.ok(workflow.includes(name), `missing post-migration verification for ${name}`);
 });
 
-test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 35-entry canonical registry", () => {
+test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre-0026 baseline or exact 33-entry pre-0033 baseline or 34-entry pre-0034 baseline or 36-entry canonical registry", () => {
   assert.match(workflow, /d1 migrations apply .*--remote --force --config/);
-  assert.match(workflow, /35 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
+  assert.match(workflow, /36 migrations, 29 tables, 48 indexes, 95 integrity triggers present/);
   assert.match(workflow, /exact Preview D1 target and all .* canonical migrations verified/);
-  assert.match(workflow, /all 35 migrations pending/);
+  assert.match(workflow, /all 36 migrations pending/);
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'"));
   assert.match(workflow, /migrations 0026–0032 pending/);
   assert.match(workflow, /migrations 0033–0034 pending/);
-  assert.match(workflow, /migration 0034 pending/);
+  assert.match(workflow, /migrations 0034–0035 pending/);
   assert.match(workflow, /SELECT type, name, sql FROM sqlite_master ORDER BY type, name/);
   assert.match(workflow, /registry_present/);
   assert.match(workflow, /non_internal/);
@@ -108,7 +109,8 @@ test("Preview migration workflow accepts only an empty EU D1 or the 26-entry pre
   assert.match(workflow, /remote == local/);
   assert.ok(workflow.indexOf("Refuse non-empty or divergent migration history before any schema write") < workflow.indexOf("Export only Preview D1 before migration"), "migration lineage preflight must run before exporting or uploading a backup");
   assert.match(workflow, /Preview migration registry is divergent/);
-  assert.doesNotMatch(workflow, /legacy=/);
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'"));
+  assert.doesNotMatch(workflow, /github\.ref == 'refs\/heads\/fix\/(?!belybuz-invitation-guard-incremental-0035-20261228')/);
   assert.doesNotMatch(workflow, /baseline=\(local-pending\)\|legacy/);
 });
 
@@ -215,7 +217,7 @@ test("Preview migration commands use only the dedicated migration-only D1 config
   assert.doesNotMatch(workflow, /Path\("wrangler\.jsonc"\)/);
 });
 
-test("all 35 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
+test("all 36 canonical migrations required by the remote apply gate physically exist in the checked-out source", async () => {
   const expected = [
     "0000_auth_foundation.sql", "0001_core_business_schema.sql", "0002_server_pricing.sql",
     "0003_route_address_provenance.sql", "0004_atomic_wallet_ledger.sql",
@@ -327,6 +329,7 @@ test("Preview post-migration registry expects each tenant migration exactly once
     "0032_repair_organizations_status_index.sql",
     "0033_user_language_preference.sql",
     "0034_organization_invitation_onboarding.sql",
+    "0035_invitation_acceptance_guard_hardening.sql",
   ]);
   assert.equal(new Set(names).size, names.length, "migration registry must not contain duplicate names");
 });
