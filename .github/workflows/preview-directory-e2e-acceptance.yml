@@ -290,6 +290,17 @@ jobs:
           const first = await expectStatus('/api/clients?offset=' + clientOffset, manager, 200);
           const firstBody = await first.json();
           if (!Array.isArray(firstBody.items) || firstBody.items.length !== 100 || firstBody.pagination?.has_more !== true || firstBody.pagination?.next_offset !== clientOffset + 100) {
+            console.error(JSON.stringify({
+              diagnostic: 'client-directory-first-page',
+              itemsIsArray: Array.isArray(firstBody.items),
+              itemCount: Array.isArray(firstBody.items) ? firstBody.items.length : null,
+              pagination: firstBody.pagination ?? null,
+              topLevelHasMore: firstBody.has_more ?? null,
+              topLevelNextOffset: firstBody.next_offset ?? null,
+              firstIds: Array.isArray(firstBody.items) ? firstBody.items.slice(0, 3).map(row => row.id) : [],
+              lastIds: Array.isArray(firstBody.items) ? firstBody.items.slice(-3).map(row => row.id) : [],
+              fixturePrefix: prefix
+            }));
             throw new Error('Client directory first-page pagination contract mismatch');
           }
           if (!firstBody.items.every(row => row.id.startsWith(prefix + 'client-'))) {
