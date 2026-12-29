@@ -65,6 +65,12 @@ test("Preview acceptance exercises the Pages BFF and the Worker with the same sy
   assert.match(workflow, /Pages BFF and Preview Worker/);
 });
 
+test("Preview E2E resource-link rows supply all six declared columns", () => {
+  assert.match(workflow, /INSERT INTO organization_resource_links \\(id,organization_id,resource_type,resource_id,status,linked_by_user_id\\) VALUES/);
+  assert.match(workflow, /'active',managerId/);
+  assert.match(workflow, /\[prefix\+'provider-link',organizationId,'intervenant',prefix\+'intervenant','active',managerId\]/);
+});
+
 test("Preview directory fixtures carry tenant ownership and guaranteed relation cleanup", () => {
   assert.match(workflow, /INSERT INTO organizations/);
   assert.match(workflow, /INSERT INTO organization_memberships/);
