@@ -54,6 +54,10 @@ test("Preview directory acceptance exercises the deployed Worker and determinist
   assert.match(workflow, /created_at,updated_at/);
   assert.match(workflow, /9999-12-31 23:59:59/);
   assert.match(workflow, /offset=not-a-number/);
+  assert.match(workflow, /printf 'E2E_CLIENT_OFFSET=0\\nE2E_INTERVENANT_OFFSET=0\\n' >> "\$GITHUB_ENV"/);
+  assert.doesNotMatch(workflow, /E2E_CLIENT_OFFSET=0\\\\nE2E_INTERVENANT_OFFSET=0/);
+  assert.match(workflow, /grep -Fx 'E2E_CLIENT_OFFSET=0'/);
+  assert.match(workflow, /grep -Fx 'E2E_INTERVENANT_OFFSET=0'/);
   assert.doesNotMatch(workflow, /offset=50001/);
 });
 
