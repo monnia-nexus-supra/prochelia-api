@@ -160,3 +160,12 @@ test("BELYBUZ Preview runtime smoke checks health, authentication gates and Page
   assert.match(runtimeSmoke, /BELYBUZ_SUPPORT_PREVIEW_SMOKE:/);
   assert.doesNotMatch(runtimeSmoke, /(?:^|\s)-X\s*(?:POST|PUT|DELETE)\b|d1 migrations apply/i);
 });
+
+
+test("One manual Preview dispatch runs the Pages-to-Worker E2E as a dependent reusable job", () => {
+  assert.match(workflow, /preview-directory-e2e:/);
+  assert.match(workflow, /needs: preview-only/);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/preview-directory-e2e-acceptance\.yml/);
+  assert.match(workflow, /run_preview_e2e: true/);
+  assert.match(workflow, /secrets: inherit/);
+});
