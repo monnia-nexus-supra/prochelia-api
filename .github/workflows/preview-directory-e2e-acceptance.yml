@@ -158,7 +158,9 @@ jobs:
           # Each E2E run creates a new organization containing only its own fixtures.
           # The directory API applies tenant filtering before LIMIT/OFFSET, so global
           # table counts must never be reused as tenant-scoped pagination offsets.
-          printf 'E2E_CLIENT_OFFSET=0\\nE2E_INTERVENANT_OFFSET=0\\n' >> "$GITHUB_ENV"
+          printf 'E2E_CLIENT_OFFSET=0\nE2E_INTERVENANT_OFFSET=0\n' >> "$GITHUB_ENV"
+          grep -Fx 'E2E_CLIENT_OFFSET=0' "$GITHUB_ENV"
+          grep -Fx 'E2E_INTERVENANT_OFFSET=0' "$GITHUB_ENV"
           echo "Tenant-scoped offsets initialized to zero for the new synthetic organization."
 
       - name: Generate synthetic test fixtures and guaranteed cleanup SQL
