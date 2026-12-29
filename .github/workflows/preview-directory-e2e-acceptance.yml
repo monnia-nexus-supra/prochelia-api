@@ -7,10 +7,13 @@ on:
         description: "Type RUN_PREVIEW_DIRECTORY_E2E to seed synthetic Preview data and test the live Pages-to-Worker path"
         required: true
         type: string
-  workflow_run:
-    workflows:
-      - Deploy PROCHÉLIA API preview only (manual)
-    types: [completed]
+  workflow_call:
+    inputs:
+      run_preview_e2e:
+        description: "Run the Preview acceptance suite as the final stage of the single manual deployment workflow"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -24,18 +27,13 @@ jobs:
     if: >-
       (
         github.ref == 'refs/heads/main' ||
-        (github.event_name == 'workflow_dispatch' &&
-         (github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
-          github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
-          github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'))
+        github.ref == 'refs/heads/belybuz/e2e-pin-latest-pages-preview-20261226' ||
+        github.ref == 'refs/heads/belybuz/customer-invitation-onboarding-preview-20261228' ||
+        github.ref == 'refs/heads/fix/belybuz-invitation-guard-incremental-0035-20261228'
       ) &&
       (
-        (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_PREVIEW_DIRECTORY_E2E') ||
-        (github.event_name == 'workflow_run' &&
-         github.event.workflow_run.event == 'workflow_dispatch' &&
-         github.event.workflow_run.conclusion == 'success' &&
-         (github.event.workflow_run.head_branch == 'main' ||
-         github.event.workflow_run.head_branch == 'fix/belybuz-invitation-guard-incremental-0035-20261228'))
+        inputs.run_preview_e2e == true ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RUN_PREVIEW_DIRECTORY_E2E')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
