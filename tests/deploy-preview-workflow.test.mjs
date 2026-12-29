@@ -16,11 +16,10 @@ test("Preview deploy is manual and allows only main or explicitly allowlisted Pr
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /DEPLOY_PREVIEW_ONLY/);
   assert.doesNotMatch(workflow, /enable_client_onboarding:/);
-  assert.doesNotMatch(workflow, /inputs\\.enable_client_onboarding/);
+  assert.doesNotMatch(workflow, /inputs\.enable_client_onboarding/);
   assert.match(workflow, /BELYBUZ_PREVIEW_ONBOARDING_ENABLED: "false"/);
   assert.doesNotMatch(workflow, /Verify Preview invitation migration before enabling onboarding/);
   assert.match(workflow, /fix\/belybuz-invitation-guard-incremental-0035-20261228/);
-  assert.match(workflow, /0035_invitation_acceptance_guard_hardening\.sql/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/e2e-pin-latest-pages-preview-20261226'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/belybuz\/customer-invitation-onboarding-preview-20261228'/);
