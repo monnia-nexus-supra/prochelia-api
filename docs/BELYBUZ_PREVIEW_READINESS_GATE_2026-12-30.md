@@ -239,3 +239,16 @@ The documentation commit `798d8f8c19515f2dff577d795d324354e6d280d3` has now also
 - Worker build validation: run `52692697846` — success. The Worker job completed syntax validation, language/Preview CORS/Pages-to-Worker E2E contract tests, guarded workflow lint, isolated Preview config generation, and Wrangler bundle validation only (no deployment).
 
 This confirms the readiness-document update itself is covered by the same CI gates. It does not close the independent release blockers: positive Preview invitation E2E, exact Pages/BFF/Worker/D1 release manifest, isolated R2 restore, PSP Sandbox adapter and atomic ledger, and independent maintainer/security/privacy review. PR #1239 remains draft and unmerged; onboarding remains disabled and no Production operation was performed.
+
+
+## Follow-up exact-HEAD CI — 2026-12-30
+
+The documentation commit `fdb7a89ae461b8849af368a6ec2d8324ef6688af` has completed all three required GitHub Actions workflows successfully:
+
+- Migration SQL tests: run `52692815294` — success.
+- V7 security regression tests: run `52692815304` — success.
+- Worker build validation: run `52692815290` — success.
+
+A source re-check also confirms the scope limitation of the current Preview E2E: `.github/workflows/preview-directory-e2e-acceptance.yml` is reusable via `workflow_call`, not independently dispatchable, and its contract explicitly asserts that onboarding is disabled and invitation acceptance returns 503. It proves fail-closed directory/BFF/Worker tenant-isolation behavior, not a successful invitation acceptance. The invitation runtime suite separately covers positive and negative flows against in-memory SQLite, including CLIENT/PROVIDER, existing accounts, single-use/concurrent acceptance, expiry and revocation. No remote positive invitation run is evidenced.
+
+The R2 restore workflow is manual and guarded to restore only into the separately pinned isolated D1 target; its presence is not evidence that it has run. The exact-HEAD CI success above does not close any manual Preview E2E, restore, PSP Sandbox, release-manifest, or independent review gate. PR #1239 remains draft and unmerged; onboarding remains disabled. No deployment, merge, live payment, or Production data operation was performed.
