@@ -5,20 +5,9 @@ on:
   # when a security-sensitive dependency or workflow file is changed indirectly.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Also run on pushes to the active work branches so CI can validate draft PR heads.
   push:
-    branches: [main]
-    paths:
-      - "src/v7.js"
-      - "src/v7-routes.js"
-      - "src/index.js"
-      - "tests/**"
-      - ".github/workflows/v7-security-tests.yml"
-      - ".github/workflows/deploy-preview-worker-manual.yml"
-      - ".github/workflows/preview-directory-e2e-acceptance.yml"
-      - ".github/workflows/provision-preview-r2-eu.yml"
-      - ".github/workflows/backup-preview-d1-to-r2-eu.yml"
-      - ".github/workflows/restore-preview-r2-backup-isolated-test.yml"
-      - ".github/workflows/restore-preview-r2-backup-local-validation.yml"
+    branches: [main, "work/**"]
 
 permissions:
   contents: read
