@@ -292,3 +292,42 @@ test("unimplemented invitation preview endpoint remains closed instead of dispat
   assert.equal(response.response.status,404);
   assert.equal(response.payload.error,"NOT_FOUND");
 });
+
+test("revoked invitation cannot be accepted and creates no account or membership",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Revoked Acceptance Org",country_code:"FR"},idempotencyKey:"org-create-revoked-accept-01"});
+  assert.equal(org.response.status,201);
+  const organizationId=org.payload.organization.id;
+  const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-revoked-accept-01",body:{email:"revoked-accept@example.invalid",role:"CLIENT"}});
+  assert.equal(created.response.status,201);
+  const revoked=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations/"+created.payload.invitation.id+"/revoke",method:"POST",organizationId,body:{}});
+  assert.equal(revoked.response.status,200);
+  const accepted=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{
+    invite_token:created.payload.invite_token,adult_confirmed:true,first_name:"Revoked",last_name:"Invite",
+    password:"StrongPassword!123"
+  }});
+  assert.equal(accepted.response.status,404);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE lower(email)='revoked-accept@example.invalid'").get().n,0);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND role='CLIENT'").get(organizationId).n,0);
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id).status,"REVOKED");
+});
+
+test("expired invitation cannot be accepted and creates no account or membership",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Expired Acceptance Org",country_code:"FR"},idempotencyKey:"org-create-expired-accept-01"});
+  assert.equal(org.response.status,201);
+  const organizationId=org.payload.organization.id;
+  const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-expired-accept-01",body:{email:"expired-accept@example.invalid",role:"CLIENT"}});
+  assert.equal(created.response.status,201);
+  // Simulate expiry in the isolated SQLite fixture; production keeps invitation identity immutable.
+  fx.database.exec("DROP TRIGGER trg_org_invitation_identity_immutable");
+  fx.database.prepare("UPDATE organization_invitations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(created.payload.invitation.id);
+  const accepted=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{
+    invite_token:created.payload.invite_token,adult_confirmed:true,first_name:"Expired",last_name:"Invite",
+    password:"StrongPassword!123"
+  }});
+  assert.equal(accepted.response.status,404);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE lower(email)='expired-accept@example.invalid'").get().n,0);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND role='CLIENT'").get(organizationId).n,0);
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id).status,"PENDING");
+});
