@@ -106,3 +106,13 @@ Base contrôlée : `prochelia-preview-eu-2026-11-17` (D1 Preview).
 - Relecture de `src/index.js` : les routes de paiement restent conditionnées par `paymentsConfigured`; les primitives Stripe Sandbox ne suffisent donc pas à activer le parcours métier. Ne pas brancher ou ouvrir ces routes sans ledger atomique, traitement idempotent des webhooks et tests Stripe Sandbox réels.
 
 **Suite immédiate sans risque :** attendre la conclusion de `worker-build`, puis conserver les portes fermées. Le prochain changement fonctionnel doit être un workflow Preview opt-in distinct, avec garde d'environnement, activation coordonnée Pages/BFF et Worker, données strictement synthétiques, scénarios CLIENT/PROVIDER et nettoyage contrôlé. Il ne doit pas être greffé au workflow actuel qui certifie uniquement le mode fermé.
+
+
+## Addendum technique — état exact-HEAD et Pages/Worker au 2026-12-30 13:08 UTC
+
+- Le commit précédent `c841eb39bcdb43faa6f76f74315875c2e75a6c78` a maintenant ses trois checks exact-HEAD terminés avec succès : `worker-build`, `migration-sql`, `v7-security`.
+- Lecture SQL D1 en lecture seule : `0034_organization_invitation_onboarding.sql` appliquée le `2026-12-28 19:29:41`, `0035_invitation_acceptance_guard_hardening.sql` appliquée le `2026-12-29 06:16:32`.
+- Inspection Cloudflare API du Worker `prochelia-api-preview` : version `8a15f00e-0cb5-4f8e-b490-d4cf68200d8f` à 100 %, binding D1 `DB` vers la base Preview épinglée, binding R2 de sauvegarde présent. Ceci décrit la configuration déployée, pas la preuve d'une requête utilisateur bout en bout.
+- Inspection Cloudflare Pages : le dernier déploiement Preview réussi relevé est `701aeebb-5cac-47c6-886c-dc7b6ac010fe`, commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, branche `fix/home-services-workbench-pagination-20261225`. Les services Pages déclarés pointent vers `prochelia-api-preview` et `belybuz-nexus-supra-preview`; le flag `BELYBUZ_CLIENT_ONBOARDING_ENABLED` reste `false`.
+- **Blocage d'alignement confirmé :** le déploiement Pages Preview actuel n'est pas construit depuis le HEAD de la PR #1239 (`c841eb39...`). Ne pas déclarer la chaîne Pages → BFF → Worker → D1 intégralement validée, ni lancer le test d'invitation positive, avant un déploiement Preview contrôlé et épinglé sur le candidat exact.
+- Aucun déploiement, changement de configuration, activation de flag, migration ou opération de paiement n'a été exécuté pendant cette vérification.
