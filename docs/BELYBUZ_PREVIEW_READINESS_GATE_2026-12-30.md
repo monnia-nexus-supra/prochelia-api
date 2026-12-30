@@ -132,3 +132,33 @@ manifest and positive end-to-end acceptance run remain required.
 
 The PR currently has no requested reviewers and the fetched review submissions
 are comments authored by the PR owner, not an independent maintainer approval.
+
+## Evidence refresh — exact PR head 2026-12-30 06:xx UTC
+
+The current PR #1239 head was re-fetched as
+`2156907a464e4f704569ba063b79d3e361d832a3`. GitHub Actions for this exact
+commit report all three required workflows completed successfully:
+
+- Worker build validation: run `52690706018` — success.
+- Migration SQL tests: run `52690706027` — success.
+- V7 security regression tests: run `52690706010` — success.
+
+The Worker build job includes syntax validation, language/Preview CORS and
+Pages-to-Worker contract tests, guarded Preview workflow lint, isolated
+configuration generation, and Wrangler bundle validation. Bundle validation
+is not a deployment.
+
+The PR remains open, draft, and unmerged. The only submitted review records
+currently visible are `COMMENTED` reviews authored by the PR owner; there is
+no independent maintainer approval and no requested reviewer. The PR head
+contains a concurrent invitation-acceptance regression test requiring exactly
+one successful acceptance and exactly one account, active membership,
+ACCEPTED event, and session.
+
+This refresh does not change any of the outstanding gates above: no positive
+remote invitation E2E, no Pages/BFF/Worker/D1 release manifest, no isolated
+R2-to-D1 remote restore evidence, no complete PSP Sandbox/atomic settlement
+implementation, and no independent security/privacy review. D1 migrations
+0034/0035 remain applied; do not rewrite their history. Onboarding stays
+disabled. No deployment, merge, live payment, or Production operation was
+performed.
