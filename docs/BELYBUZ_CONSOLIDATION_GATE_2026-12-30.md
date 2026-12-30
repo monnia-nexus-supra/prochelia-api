@@ -86,3 +86,12 @@ Base contrôlée : `prochelia-preview-eu-2026-11-17` (D1 Preview).
 - Architecture Worker : diagramme Cloudflare consulté ; il décrit les liaisons déclarées, pas la preuve du trafic applicatif.
 - Code paiement : lecture du code et des tests sur la branche PR.
 - Aucune migration, restauration, création de compte Stripe, opération financière, activation de flag ou publication Production n'a été exécutée dans le cadre de ce dossier.
+
+
+## Addendum de contrôle — 2026-12-30 après-midi
+
+- Le commit du présent dossier `069ecf9eac6129462677d3e92d95e2afe6e924aa` a terminé avec succès les trois checks exact-HEAD : `worker-build`, `v7-security` et `migration-sql`. Cela valide les suites CI attachées à ce commit, pas les recettes distantes non exécutées.
+- La PR #1243 a été fusionnée le 2026-12-29 dans la branche cible `belybuz/customer-invitation-onboarding-preview-20261228` (merge commit `e63b839a6fd1f6862e70e3b40f6fc0962d22dcc0`). Ses contrôles Preview ont réussi, mais le contrôle E2E est explicitement négatif/verrouillé : il vérifie que l'onboarding reste désactivé et reçoit 503 ; il ne valide pas le parcours positif.
+- Au contrôle du 2026-12-30, la référence Git `refs/heads/belybuz/customer-invitation-onboarding-preview-20261228` et la tête de la PR #1239 indiquaient toujours `069ecf9eac6129462677d3e92d95e2afe6e924aa`, tandis que le merge commit #1243 est `e63b839a6fd1f6862e70e3b40f6fc0962d22dcc0`. Cette divergence de références doit être réconciliée avant de considérer la consolidation comme un candidat unique. Ne pas déplacer la branche à l'aveugle et ne pas fusionner #1239 tant que l'état n'est pas clarifié.
+- Les revues visibles sur #1239 et #1243 proviennent du propriétaire du dépôt. Elles ne constituent pas une revue indépendante. Aucun reviewer indépendant n'est demandé ou attesté.
+- Le check exact-HEAD sur `069ecf9...` est vert, mais ne couvre pas automatiquement les changements du merge commit `e63b839...`. Les contrôles du merge commit #1243 (Preview fail-closed, v7-security et migration-sql) sont verts ; ce sont des checks distincts.
