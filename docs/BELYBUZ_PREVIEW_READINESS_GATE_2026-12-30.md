@@ -164,3 +164,37 @@ implementation, and no independent security/privacy review. D1 migrations
 0034/0035 remain applied; do not rewrite their history. Onboarding stays
 disabled. No deployment, merge, live payment, or Production operation was
 performed.
+
+## Infrastructure re-check — 2026-12-30 06:03 UTC
+
+A fresh read-only Cloudflare API inspection reconfirmed the deployed Preview
+Worker architecture. Worker `prochelia-api-preview` is at 100% on version
+`8a15f00e-0cb5-4f8e-b490-d4cf68200d8f` (deployment
+`bc5e448f-1c68-460b-84ee-f9f03e769b45`). Its D1 binding points to
+`prochelia-preview-eu-2026-11-17` (UUID
+`e3cf167c-37e1-4d72-9ac6-b3e27c14b97f`); the two R2 bindings are the
+Preview evidence and locked backup buckets. This confirms deployed Worker
+bindings, not successful end-to-end traffic through the Pages BFF.
+
+The newest successful Pages Preview deployment returned by the project API
+remains deployment `701aeebb-5cac-47c6-886c-dc7b6ac010fe`, URL
+`https://701aeebb.prochelia.pages.dev`, branch
+`fix/home-services-workbench-pagination-20261225`, commit
+`0294930b644cf403e3633aed5bd0d378a030a1f6`. It has Functions enabled and
+service bindings to `prochelia-api-preview` and
+`belybuz-nexus-supra-preview`. This is not the PR #1239 candidate commit;
+the version-alignment gap remains.
+
+A read-only D1 query reconfirmed 0034 and 0035 in `d1_migrations`, with
+their recorded application timestamps (0034: 2026-12-28 19:29:41; 0035:
+2026-12-29 06:16:32). The three backup tracking tables
+`backup_runs`, `backup_verifications`, and `backup_objects` each still
+contain zero rows. The R2 listing returned 30 objects under the Preview
+prefix: 15 encrypted SQL objects and 15 checksum companions. This verifies
+object presence only; checksum validation, decryption, SQL import, and
+isolated D1 restore were not performed by this read-only check.
+
+The latest documentation-only commits on the PR branch do not yet have
+associated GitHub Actions runs. The last three green workflows remain tied
+to code commit `2156907a464e4f704569ba063b79d3e361d832a3`; do not attribute
+those results to subsequent documentation commits.
