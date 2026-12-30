@@ -2,7 +2,7 @@
 
 Date : 2026-12-30  
 Candidat : PR #1239  
-HEAD contrôlé : `e4ed18fd8fe8ee83793fe2ea6f75507f58862254`  
+HEAD contrôlé : `0374c24993507455c7913cabd369c2834aaa47d4`  
 Branche : `belybuz/customer-invitation-onboarding-preview-20261228`
 
 ## Décision de sûreté
@@ -45,10 +45,12 @@ Les tests V7 passent sur le HEAD contrôlé. Cela ne constitue pas un audit ind�
 
 ## 7. CI, revue et intégration
 
-Sur le HEAD exact `e4ed18fd8fe8ee83793fe2ea6f75507f58862254`, les trois workflows GitHub Actions sont terminés avec succès :
-- V7 security regression tests — run `52768059660`.
-- PROCHÉLIA Worker build validation — run `52768059665`.
-- PROCHÉLIA migration SQL tests — run `52768059674`.
+Sur le HEAD exact `0374c24993507455c7913cabd369c2834aaa47d4`, les trois workflows GitHub Actions sont terminés avec succès :
+- V7 security regression tests — run `52771208529` ; lint des workflows Preview et tests de régression d'autorisation réussis.
+- PROCHÉLIA Worker build validation — run `52771208543` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
+- PROCHÉLIA migration SQL tests — run `52771208487` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
+
+Ces jobs valident le commit documentaire exact et les suites automatisées correspondantes. Ils ne constituent pas une recette positive d'invitation sur les services Preview déployés, un test de restauration réel ni une transaction Stripe Sandbox.
 
 La PR #1239 reste ouverte, en brouillon et non fusionnée. Aucune revue indépendante n'est attestée ; les revues/commentaires disponibles sont ceux du propriétaire du dépôt. Les trois checks verts ne remplacent pas les recettes distantes manuelles.
 
