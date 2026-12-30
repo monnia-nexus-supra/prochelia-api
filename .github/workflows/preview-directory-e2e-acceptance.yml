@@ -313,7 +313,13 @@ jobs:
           }
           async function expectStatusAt(origin, path, token, expected) {
             const response = await requestAt(origin, path, token);
-            if (response.status !== expected) throw new Error(`${origin}${path}: expected HTTP ${expected}, got ${response.status}`);
+            if (response.status !== expected) {
+              const payload = await response.clone().json().catch(() => ({}));
+              throw new Error(
+                `${origin}${path}: expected HTTP ${expected}, got ${response.status}` +
+                (payload.error ? ` (${String(payload.error)})` : '')
+              );
+            }
             return response;
           }
           const request = (path, token) => requestAt(base, path, token);
@@ -362,6 +368,16 @@ jobs:
           // Exercise the real Pages BFF as well as the Worker directly. This proves the
           // Pages route allowlist, HttpOnly session forwarding and Preview service binding.
           const pages = process.env.PAGES_PREVIEW_URL;
+          const directoryEdge = await fetch(pages + '/api/client-directory/edge-status', { redirect: 'manual' });
+          const directoryEdgeBody = await directoryEdge.json().catch(() => ({}));
+          if (directoryEdge.status !== 200 || directoryEdgeBody.enabled !== true) {
+            throw new Error(
+              'Pages Preview client directory gate mismatch: expected HTTP 200 and enabled=true; ' +
+              'got HTTP ' + directoryEdge.status + ', enabled=' + String(directoryEdgeBody.enabled) +
+              ', environment=' + String(directoryEdgeBody.environment) +
+              (directoryEdgeBody.error ? ' (' + String(directoryEdgeBody.error) + ')' : '')
+            );
+          }
           const onboardingEdge = await fetch(pages + '/api/client-onboarding/edge-status', { redirect: 'manual' });
           const onboardingEdgeBody = await onboardingEdge.json().catch(() => ({}));
           if (onboardingEdge.status !== 200 || onboardingEdgeBody.enabled !== false) {
