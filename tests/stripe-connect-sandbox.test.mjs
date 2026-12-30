@@ -96,6 +96,8 @@ test("verifies Stripe-Signature HMAC and enforces timestamp tolerance", async ()
   const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
   const header = `t=${timestamp},v1=${signature}`;
   assert.equal(await verifyStripeWebhookSignature(body, header, secret, { nowSeconds: timestamp }), true);
+  const nonStripeBase64 = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("base64");
+  assert.equal(await verifyStripeWebhookSignature(body, `t=${timestamp},v1=${nonStripeBase64}`, secret, { nowSeconds: timestamp }), false);
   assert.equal(await verifyStripeWebhookSignature(body + " ", header, secret, { nowSeconds: timestamp }), false);
   assert.equal(await verifyStripeWebhookSignature(body, header, secret, { nowSeconds: timestamp + 301 }), false);
 });
