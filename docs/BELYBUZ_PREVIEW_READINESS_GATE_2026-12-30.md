@@ -103,7 +103,7 @@ At the time of this review, onboarding remains disabled. No production deploymen
 
 ## Evidence refresh — 2026-12-30 05:54 UTC
 
-The PR head advanced after the initial review above. Current PR #1239 head is
+The PR head advanced after the initial review above. The code head evaluated immediately before this evidence refresh was
 `95e3b7681ee2549eeeb45bac4f0ccd02c4cdc445`. Exact-HEAD GitHub Actions
 runs were fetched for that SHA and all three completed successfully:
 
