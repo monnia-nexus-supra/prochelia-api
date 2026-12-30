@@ -252,3 +252,22 @@ The documentation commit `fdb7a89ae461b8849af368a6ec2d8324ef6688af` has complete
 A source re-check also confirms the scope limitation of the current Preview E2E: `.github/workflows/preview-directory-e2e-acceptance.yml` is reusable via `workflow_call`, not independently dispatchable, and its contract explicitly asserts that onboarding is disabled and invitation acceptance returns 503. It proves fail-closed directory/BFF/Worker tenant-isolation behavior, not a successful invitation acceptance. The invitation runtime suite separately covers positive and negative flows against in-memory SQLite, including CLIENT/PROVIDER, existing accounts, single-use/concurrent acceptance, expiry and revocation. No remote positive invitation run is evidenced.
 
 The R2 restore workflow is manual and guarded to restore only into the separately pinned isolated D1 target; its presence is not evidence that it has run. The exact-HEAD CI success above does not close any manual Preview E2E, restore, PSP Sandbox, release-manifest, or independent review gate. PR #1239 remains draft and unmerged; onboarding remains disabled. No deployment, merge, live payment, or Production data operation was performed.
+
+
+## Evidence refresh — PR head 469a38e23a08c3f7958dc1c30302fbbde8943aaa
+
+The exact PR head `469a38e23a08c3f7958dc1c30302fbbde8943aaa` now has all three required GitHub Actions checks completed successfully:
+- `worker-build`: success.
+- `migration-sql`: success.
+- `v7-security`: success.
+
+The latest read of `.github/workflows/preview-directory-e2e-acceptance.yml` confirms its actual scope:
+- It creates synthetic users, organizations, memberships, client/provider records, resource links and sessions in the pinned Preview D1.
+- It exercises authenticated and unauthenticated directory requests against the Preview Worker and Pages BFF, including two-tenant isolation and pagination.
+- It explicitly expects invitation creation and acceptance to return HTTP 503 `API_ROUTE_NOT_ENABLED`, because the Pages onboarding flag is false.
+- It does **not** create an invitation, enable onboarding, or exercise successful invitation acceptance. It is not the positive invitation E2E required by this gate.
+- Cleanup runs with `if: always()` and checks removal of the named synthetic fixture rows. This is useful cleanup evidence for this directory test, not a restore test.
+
+PR #1239 remains draft/open with no requested reviewers. The only fetched review submissions remain owner-authored comments. No independent review is established.
+
+No positive invitation E2E, Pages deployment of this PR head, isolated R2 restore, real Stripe Sandbox API call, or GDPR audit is evidenced by these checks. Do not mark the release gate complete based on CI alone.
