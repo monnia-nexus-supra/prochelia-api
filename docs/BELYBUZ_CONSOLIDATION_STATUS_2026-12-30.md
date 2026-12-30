@@ -96,3 +96,15 @@ Ces résultats valident les suites CI sur le code et les workflows du commit. Il
 - **Gouvernance :** PR #1239 toujours en brouillon/non fusionnée ; les reviews visibles sont des commentaires du propriétaire du dépôt, sans approbation indépendante attestée.
 
 Aucun déploiement, changement de flag, migration distante, restauration, opération Stripe ou changement Production n'a été effectué.
+
+
+## Contrôle D1 en lecture seule — reprise 2026-12-30
+
+Nouvelle lecture directe de la base `prochelia-preview-eu-2026-11-17` :
+- `d1_migrations` confirme `0034_organization_invitation_onboarding.sql` (id 35, appliquée le 2026-12-28 à 19:29:41) et `0035_invitation_acceptance_guard_hardening.sql` (id 36, appliquée le 2026-12-29 à 06:16:32).
+- 11 triggers `trg_org_invitation_*` sont présents.
+- Les tables `backup_runs`, `backup_objects` et `backup_verifications` contiennent toujours 0 ligne chacune : le registre D1 ne permet donc pas de prouver un cycle backup/verification/restauration.
+
+Le premier SELECT de contrôle a utilisé à tort la colonne `migration_name` ; le schéma réel utilise `name`. Après lecture de `PRAGMA table_info(d1_migrations)`, la requête corrigée sur `name` a confirmé les deux entrées ci-dessus. Aucun write D1 n'a été exécuté.
+
+Le commit documentaire précédent `30fc20ba8a89344a3b214b51e3abe7fc3be54ecf` ne renvoie pas de runs Actions dans la recherche GitHub effectuée pour les événements `pull_request` et `push`. Les trois checks verts cités plus haut restent ceux du parent `0036baa2...`, pas une preuve de checks sur ce nouveau commit.
