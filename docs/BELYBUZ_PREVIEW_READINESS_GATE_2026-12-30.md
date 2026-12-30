@@ -1,0 +1,101 @@
+# BELYBUZ Preview readiness and integration gate
+
+**Review date:** 2026-12-30  
+**Candidate:** PR #1239  
+**Reviewed head:** `5f0cf7dbce43c40fea4c658247398a7023f90c41`  
+**Scope:** Preview-only evidence. This document is not a production approval.
+
+## Executive decision
+
+Keep the invitation/onboarding feature disabled and keep PR #1239 in draft until the positive Preview acceptance path, isolated remote restore, payment Sandbox adapter, and independent security/privacy review have evidence. Do not merge or deploy this candidate to production on the basis of the checks listed here.
+
+## 1. Invitation onboarding
+
+Evidence:
+- The candidate includes invitation-only organization onboarding and SQL guards for active tenant membership, inviter authorization, role/profile linkage, confirmed adulthood, token digest storage, expiry, and append-only invitation audit events.
+- The latest recorded CI for the reviewed head passed migration SQL tests, V7 security regression tests, and Worker build validation.
+- Synthetic SQL tests cover expired invitations and invitations whose inviter loses active membership.
+
+Remaining gate:
+- The current Preview E2E workflow asserts onboarding is disabled and expects HTTP 503 for invitation creation and acceptance. It is a fail-closed regression check, not proof of successful CLIENT and PROVIDER invitation acceptance.
+- Add a separate, manually approved, Preview-only positive E2E run with synthetic fixtures, exact Worker/Pages/D1 identity checks, CLIENT and PROVIDER scenarios, existing-account acceptance, expiry/revocation/replay/authorization/cross-tenant cases, secret redaction, and unconditional cleanup verification.
+- Obtain review from a maintainer who is not the PR author.
+
+## 2. D1 migrations 0034 and 0035
+
+Observed Preview database:
+- Name: `prochelia-preview-eu-2026-11-17`
+- UUID: `e3cf167c-37e1-4d72-9ac6-b3e27c14b97f`
+- Both `0034_organization_invitation_onboarding.sql` and `0035_invitation_acceptance_guard_hardening.sql` are recorded in `d1_migrations`.
+- The invitation trigger inventory was observed on the Preview schema.
+
+Important migration review finding:
+- Migration 0034 already creates `trg_org_invitation_accept_requires_membership` with checks for active intended-role membership, active organization, still-authorized OWNER/MANAGER inviter, and non-expired invitation.
+- Migration 0035 drops and recreates that trigger with the same predicate and body. On the reviewed source, 0035 therefore re-installs the guard but does not add a distinct business invariant.
+- The synthetic migration test verifies safe re-application and preservation of both acceptance guards. This is useful idempotence evidence, not proof that 0035 adds a new security condition.
+
+Do not rewrite migration history or apply another remote migration to conceal this discrepancy. Preserve the already-applied history; document 0035 as a reinstall/normalization migration unless a genuinely new invariant is designed, reviewed, and introduced through a new forward-only migration.
+
+## 3. Pages → BFF → Worker → D1
+
+Observed Preview configuration:
+- Pages project: `prochelia`.
+- Pages service binding `PROCHELIA_API` targets `prochelia-api-preview`.
+- Pages service binding `NEXUS_SUPRA` targets `belybuz-nexus-supra-preview`.
+- The Preview Worker has a D1 binding to the pinned Preview database and R2 bindings for evidence and backup buckets.
+- The latest observed Pages Preview deployment used branch `fix/home-services-workbench-pagination-20261225`, commit `0294930b644cf403e3633aed5bd0d378a030a1f6`. The candidate PR head is a different commit and branch.
+
+Remaining gate:
+- Existing E2E checks the Pages BFF and Worker for directory access, tenant isolation, and disabled onboarding. It does not execute the invitation acceptance success path.
+- Before a positive run, establish a reproducible release manifest tying the exact Pages artifact, BFF, Worker version, and D1 migration state together. Do not infer that a service binding alone proves version alignment.
+
+## 4. Backups and restoration
+
+Observed:
+- R2 bucket: `prochelia-preview-backups-eu-locked`.
+- 15 encrypted SQL backup objects and 15 checksum companions were listed under the Preview D1 prefix.
+- Latest observed encrypted object: `preview-d1/prochelia-preview-eu-2026-11-17/2026/12/29/52462872976-7886eae8f4b8.sql.gpg`.
+- D1 backup tracking tables `backup_runs`, `backup_verifications`, and `backup_objects` each had zero rows at the time checked.
+
+Remaining gate:
+- The existing scheduled backup workflow was observed to export, encrypt, checksum, and upload a GitHub Actions artifact; it does not by itself establish the provenance of the listed R2 objects.
+- Run the dedicated manual R2 restore workflow against its isolated test D1 only. Verify object checksum, decryption, SQL import, migration registry, schema inventory, foreign-key check, and SQLite integrity. Preserve logs/manifest without secrets.
+- Do not restore into the active Preview database or Production.
+
+## 5. Payment Sandbox
+
+Observed code behavior:
+- `paymentsConfigured` remains false.
+- Mission payment creation records a pending transaction but reports `PAYMENT_PROVIDER_NOT_CONFIGURED`.
+- Finalization requires verified PSP settlement and remains fail-closed.
+- Settlement webhook events are rejected until the atomic settlement ledger is implemented.
+
+Remaining gate:
+- Implement a real PSP Sandbox adapter behind a separate non-production configuration.
+- Add automated tests for signed and invalid webhooks, idempotency, duplicate/out-of-order events, charge/settlement, refund, payout, ledger reconciliation, and failure recovery.
+- No live payment or production PSP credentials are part of this gate.
+
+## 6. Security and privacy
+
+Evidence:
+- V7 security regression CI passed on the reviewed candidate head.
+- Invitation and tenant-isolation guards are covered by source-level and synthetic tests.
+
+Remaining gate:
+- Conduct a separate threat-model and privacy review covering token leakage, session handling, least privilege, tenant isolation, audit-log redaction, data minimization, retention/deletion, access/export rights, processor/subprocessor handling, and incident response.
+- Record evidence and owners for each control. Passing a regression suite is not a GDPR compliance certification.
+
+## 7. Final integration sequence
+
+1. Obtain independent maintainer review of PR #1239 and resolve review comments.
+2. Keep migrations 0034/0035 immutable; record the 0035 semantic finding and preserve the re-application test.
+3. Build and run the opt-in positive invitation E2E on isolated Preview fixtures with guaranteed cleanup.
+4. Pin Pages, BFF, Worker, and D1 to a single auditable candidate manifest.
+5. Execute and retain evidence from the isolated R2 restore test.
+6. Implement and test PSP Sandbox and atomic ledger behavior.
+7. Complete the security/privacy review and remediation.
+8. Re-run all CI on the exact final commit; then obtain explicit release approval before any production change.
+
+## Safety boundary
+
+At the time of this review, onboarding remains disabled. No production deployment, merge, live payment, or production data operation is authorized by this document.
