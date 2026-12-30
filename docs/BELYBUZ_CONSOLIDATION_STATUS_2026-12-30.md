@@ -2,7 +2,7 @@
 
 Date : 2026-12-30  
 Candidat : PR #1239  
-HEAD contrôlé : `753e429ae0f4fd9f0966788ffc70bb894a1074ef`  
+HEAD contrôlé : `18d1f4f982312674ce6ccbe44e37f059513acb12`  
 Branche : `belybuz/customer-invitation-onboarding-preview-20261228`
 
 ## Décision de sûreté
@@ -29,7 +29,7 @@ La preuve de version alignée n'est pas acquise : le dernier déploiement Pages 
 
 ## 4. Sauvegardes et restauration
 
-L'inventaire R2 en lecture seule a montré 15 exports SQL chiffrés et 15 sidecars SHA-256. Les tables D1 de suivi `backup_runs`, `backup_verifications` et `backup_objects` étaient vides lors du contrôle. La cible isolée de restauration précédemment examinée contient 119 tables et ne doit pas être écrasée.
+Contrôle R2 en lecture seule du 30/12/2026 : le bucket EU `prochelia-preview-backups-eu-locked` contient 30 objets sous le préfixe de la base Preview, soit 15 exports `.sql.gpg` et 15 sidecars `.sql.gpg.sha256`. La règle de rétention `belybuz-preview-d1-retention-90d` est activée pour `preview-d1/` avec `maxAgeSeconds=7776000` (90 jours). Les tables D1 de suivi `backup_runs`, `backup_verifications` et `backup_objects` étaient vides lors du contrôle précédent. La cible isolée de restauration précédemment examinée contient 119 tables et ne doit pas être écrasée. L'inventaire des objets et la règle de rétention ne prouvent pas à eux seuls le déchiffrement, l'intégrité ni une restauration réussie.
 
 Sortie requise : provisionner une nouvelle D1 Preview isolée et vide, sélectionner un objet R2 précis, vérifier checksum/déchiffrement/import/intégrité/FK, puis conserver le manifeste de résultat. Ne pas assouplir la garde de base vide.
 
@@ -45,10 +45,10 @@ Les tests V7 passent sur le HEAD contrôlé. Cela ne constitue pas un audit ind�
 
 ## 7. CI, revue et intégration
 
-Sur le HEAD exact `753e429ae0f4fd9f0966788ffc70bb894a1074ef`, les trois workflows GitHub Actions sont terminés avec succès :
-- V7 security regression tests — run `52771745075` ; lint des workflows Preview et tests de régression d'autorisation réussis.
-- PROCHÉLIA Worker build validation — run `52771744627` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
-- PROCHÉLIA migration SQL tests — run `52771744613` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
+Sur le HEAD exact `18d1f4f982312674ce6ccbe44e37f059513acb12`, les trois workflows GitHub Actions sont terminés avec succès :
+- V7 security regression tests — run `52771984986` ; lint des workflows Preview et tests de régression d'autorisation réussis.
+- PROCHÉLIA Worker build validation — run `52771985028` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
+- PROCHÉLIA migration SQL tests — run `52771984985` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
 
 Ces jobs valident le commit documentaire exact et les suites automatisées correspondantes. Ils ne constituent pas une recette positive d'invitation sur les services Preview déployés, un test de restauration réel ni une transaction Stripe Sandbox.
 
@@ -64,3 +64,8 @@ Cette note est documentaire. Elle n'exécute aucune action distante sur Cloudfla
 ## Contrôle de déploiement Pages et CI — 30/12/2026
 
 Le projet Pages `prochelia` a été interrogé en lecture seule. Le dernier Preview est `https://701aeebb.prochelia.pages.dev`, construit depuis la branche `fix/home-services-workbench-pagination-20261225` et le commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, avec étape deploy réussie. Le flag onboarding Pages reste à `false`. Les trois workflows CI du HEAD `753e429ae0f4fd9f0966788ffc70bb894a1074ef` sont désormais tous `success` (runs `52771745075`, `52771744627`, `52771744613`). Cela ne change pas le constat : Pages et Worker ne sont pas prouvés alignés sur le candidat ; aucun déploiement n'a été effectué pendant ce contrôle.
+
+
+## Contrôle R2 en lecture seule — 30/12/2026
+
+Le bucket `prochelia-preview-backups-eu-locked` a été interrogé avec le header de juridiction `eu`. Le préfixe `preview-d1/prochelia-preview-eu-2026-11-17/` retourne 30 objets (15 exports chiffrés et 15 sidecars SHA-256). La règle Object Lock/retention `belybuz-preview-d1-retention-90d` est activée, 90 jours sur `preview-d1/`. Aucun objet n'a été téléchargé/déchiffré et aucune restauration n'a été exécutée dans ce contrôle.
