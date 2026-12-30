@@ -232,13 +232,15 @@ test("existing invited accounts must authenticate as the invited email and confi
   assert.equal(created.response.status,201);
   const token=randomUUID()+randomUUID();
   fx.database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES('existing-user','client','existing@example.invalid','Existing','User','TEST_ONLY_NOT_AUTHENTICATABLE','active')").run();
-  fx.database.prepare("INSERT INTO clients(id,user_id,tenant_id) VALUES('existing-client-profile','existing-user',?)").run(organizationId);
+  fx.database.prepare("INSERT INTO clients(id,user_id,tenant_id) VALUES('existing-client-profile','existing-user',NULL)").run();
   fx.database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('existing-session','existing-user',?,?)").run(digest(token),"2099-01-01T00:00:00.000Z");
   const accepted=await call(fx.env,{token,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:created.payload.invite_token,adult_confirmed:true}});
   assert.equal(accepted.response.status,200);
   assert.equal(accepted.payload.user.id,"existing-user");
   assert.equal(accepted.payload.organization.id,organizationId);
   assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM clients WHERE user_id='existing-user'").get().n,1);
+  assert.equal(fx.database.prepare("SELECT tenant_id FROM clients WHERE user_id='existing-user'").get().tenant_id,organizationId,
+    "legacy existing-account profile with NULL tenant_id must be attached to the invited organization");
   const wrongInvite=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-wrong-account-01",body:{email:"someone-else@example.invalid",role:"CLIENT"}});
   assert.equal(wrongInvite.response.status,201);
   const wrongAccount=await call(fx.env,{token:fx.otherManagerToken,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:wrongInvite.payload.invite_token,adult_confirmed:true}});

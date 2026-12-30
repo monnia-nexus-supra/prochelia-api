@@ -797,24 +797,36 @@ async function acceptOrganizationInvitation(request, env) {
         "UPDATE users SET adult_confirmed_at=COALESCE(adult_confirmed_at,CURRENT_TIMESTAMP) WHERE id=? AND lower(email)=? AND role=? AND status='active'"
       ).bind(userId,invitation.email_normalized,invitation.intended_role === "CLIENT" ? "client" : "intervenant"));
     }
-    statements.push(env.DB.prepare(
-      "INSERT INTO organization_memberships (id,organization_id,user_id,role,status,invited_by_user_id,activated_at) SELECT ?,organization_id,?,?, 'active',invited_by_user_id,CURRENT_TIMESTAMP FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND NOT EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id=? AND user_id=?)"
-    ).bind(membershipId,userId,invitation.intended_role,invitation.id,tokenHash,userId,invitation.email_normalized,invitation.organization_id,userId));
+    // Attach or create the role profile before membership/resource-link writes.
+    // Existing legacy profiles may have a NULL tenant_id; bind them to this
+    // invitation's organization atomically, while refusing any other tenant.
     if (invitation.intended_role === "CLIENT") {
       statements.push(env.DB.prepare(
-        "INSERT INTO clients (id,user_id,tenant_id) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='PENDING') AND NOT EXISTS (SELECT 1 FROM clients WHERE user_id=?)"
-      ).bind(profileId,userId,invitation.organization_id,invitation.id,userId));
+        "UPDATE clients SET tenant_id=? WHERE user_id=? AND (tenant_id IS NULL OR tenant_id=?) AND EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP)"
+      ).bind(invitation.organization_id,userId,invitation.organization_id,invitation.id,tokenHash));
+      statements.push(env.DB.prepare(
+        "INSERT INTO clients (id,user_id,tenant_id) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP) AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND NOT EXISTS (SELECT 1 FROM clients WHERE user_id=?)"
+      ).bind(profileId,userId,invitation.organization_id,invitation.id,tokenHash,userId,invitation.email_normalized,userId));
+      statements.push(env.DB.prepare(
+        "INSERT INTO organization_memberships (id,organization_id,user_id,role,status,invited_by_user_id,activated_at) SELECT ?,organization_id,?,?, 'active',invited_by_user_id,CURRENT_TIMESTAMP FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND EXISTS (SELECT 1 FROM clients WHERE user_id=? AND tenant_id=organization_invitations.organization_id) AND NOT EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id=? AND user_id=?)"
+      ).bind(membershipId,userId,invitation.intended_role,invitation.id,tokenHash,userId,invitation.email_normalized,userId,invitation.organization_id,userId));
     } else {
       statements.push(env.DB.prepare(
-        "INSERT INTO intervenants (id,user_id,tenant_id,validation_status) SELECT ?,?,?, 'pending' WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='PENDING') AND NOT EXISTS (SELECT 1 FROM intervenants WHERE user_id=?)"
-      ).bind(profileId,userId,invitation.organization_id,invitation.id,userId));
+        "UPDATE intervenants SET tenant_id=? WHERE user_id=? AND (tenant_id IS NULL OR tenant_id=?) AND EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP)"
+      ).bind(invitation.organization_id,userId,invitation.organization_id,invitation.id,tokenHash));
+      statements.push(env.DB.prepare(
+        "INSERT INTO intervenants (id,user_id,tenant_id,validation_status) SELECT ?,?,?, 'pending' WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP) AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND NOT EXISTS (SELECT 1 FROM intervenants WHERE user_id=?)"
+      ).bind(profileId,userId,invitation.organization_id,invitation.id,tokenHash,userId,invitation.email_normalized,userId));
+      statements.push(env.DB.prepare(
+        "INSERT INTO organization_memberships (id,organization_id,user_id,role,status,invited_by_user_id,activated_at) SELECT ?,organization_id,?,?, 'active',invited_by_user_id,CURRENT_TIMESTAMP FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM users WHERE id=? AND lower(email)=? AND status='active') AND EXISTS (SELECT 1 FROM intervenants WHERE user_id=? AND tenant_id=organization_invitations.organization_id) AND NOT EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id=? AND user_id=?)"
+      ).bind(membershipId,userId,invitation.intended_role,invitation.id,tokenHash,userId,invitation.email_normalized,userId,invitation.organization_id,userId));
     }
     statements.push(env.DB.prepare(
-      "INSERT INTO organization_resource_links (id,organization_id,resource_type,resource_id,status,linked_by_user_id) SELECT ?,?,?,?,'active',invited_by_user_id FROM organization_invitations WHERE id=? AND status='PENDING' AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active') ON CONFLICT(organization_id,resource_type,resource_id) DO UPDATE SET status='active',revoked_at=NULL,linked_by_user_id=excluded.linked_by_user_id"
-    ).bind(resourceLinkId,invitation.organization_id,invitation.intended_role === "CLIENT" ? "client" : "intervenant",profileId,invitation.id,membershipId,invitation.organization_id,userId));
+      "INSERT INTO organization_resource_links (id,organization_id,resource_type,resource_id,status,linked_by_user_id) SELECT ?,?,?,?,'active',invited_by_user_id FROM organization_invitations WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active') ON CONFLICT(organization_id,resource_type,resource_id) DO UPDATE SET status='active',revoked_at=NULL,linked_by_user_id=excluded.linked_by_user_id"
+    ).bind(resourceLinkId,invitation.organization_id,invitation.intended_role === "CLIENT" ? "client" : "intervenant",profileId,invitation.id,tokenHash,membershipId,invitation.organization_id,userId));
     statements.push(env.DB.prepare(
-      "UPDATE organization_invitations SET status='ACCEPTED',accepted_user_id=?,accepted_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active')"
-    ).bind(userId,invitation.id,tokenHash,membershipId,invitation.organization_id,userId));
+      "UPDATE organization_invitations SET status='ACCEPTED',accepted_user_id=?,accepted_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND token_sha256=? AND status='PENDING' AND datetime(expires_at)>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM organization_memberships WHERE id=? AND organization_id=? AND user_id=? AND status='active') AND EXISTS (SELECT 1 FROM organization_resource_links WHERE organization_id=? AND resource_id=? AND status='active')"
+    ).bind(userId,invitation.id,tokenHash,membershipId,invitation.organization_id,userId,invitation.organization_id,profileId));
     statements.push(env.DB.prepare(
       "INSERT INTO organization_invitation_events (id,invitation_id,organization_id,actor_user_id,event_type,reason_code) SELECT ?,?,?,?,'ACCEPTED','INVITEE_ACCEPTED' WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id=? AND status='ACCEPTED' AND accepted_user_id=?) AND NOT EXISTS (SELECT 1 FROM organization_invitation_events WHERE invitation_id=? AND event_type='ACCEPTED')"
     ).bind(crypto.randomUUID(),invitation.id,invitation.organization_id,userId,invitation.id,userId,invitation.id));
