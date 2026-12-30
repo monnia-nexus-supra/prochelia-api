@@ -95,3 +95,14 @@ Base contrôlée : `prochelia-preview-eu-2026-11-17` (D1 Preview).
 - Au contrôle du 2026-12-30, la référence Git `refs/heads/belybuz/customer-invitation-onboarding-preview-20261228` et la tête de la PR #1239 indiquaient toujours `069ecf9eac6129462677d3e92d95e2afe6e924aa`, tandis que le merge commit #1243 est `e63b839a6fd1f6862e70e3b40f6fc0962d22dcc0`. Cette divergence de références doit être réconciliée avant de considérer la consolidation comme un candidat unique. Ne pas déplacer la branche à l'aveugle et ne pas fusionner #1239 tant que l'état n'est pas clarifié.
 - Les revues visibles sur #1239 et #1243 proviennent du propriétaire du dépôt. Elles ne constituent pas une revue indépendante. Aucun reviewer indépendant n'est demandé ou attesté.
 - Le check exact-HEAD sur `069ecf9...` est vert, mais ne couvre pas automatiquement les changements du merge commit `e63b839...`. Les contrôles du merge commit #1243 (Preview fail-closed, v7-security et migration-sql) sont verts ; ce sont des checks distincts.
+
+
+## Addendum de reprise — contrôle GitHub du 2026-12-30
+
+- La référence de branche `belybuz/customer-invitation-onboarding-preview-20261228` et la tête de la PR #1239 sont maintenant toutes deux alignées sur `4ba873b5865308f775e4486346e4d08bf0835931`. La divergence documentée dans l'addendum précédent est donc résolue pour la référence courante ; elle ne doit plus être présentée comme un blocage actif.
+- Sur ce HEAD, `v7-security` et `migration-sql` sont terminés avec succès. `worker-build` était encore en cours lors du dernier relevé ; ne pas annoncer trois checks verts avant sa conclusion.
+- La PR #1239 est toujours ouverte et en brouillon. Les revues affichées sont des commentaires du propriétaire du dépôt ; aucune approbation indépendante n'est attestée.
+- Relecture du workflow `.github/workflows/preview-directory-e2e-acceptance.yml` : il est déclenché par `workflow_call`, pas par un déclenchement manuel autonome. Son scénario de garde vérifie le refus 503 `API_ROUTE_NOT_ENABLED` lorsque l'onboarding reste désactivé. Malgré la présence de fixtures synthétiques et de scripts de nettoyage, ce scénario ne prouve pas l'acceptation positive d'une invitation activée.
+- Relecture de `src/index.js` : les routes de paiement restent conditionnées par `paymentsConfigured`; les primitives Stripe Sandbox ne suffisent donc pas à activer le parcours métier. Ne pas brancher ou ouvrir ces routes sans ledger atomique, traitement idempotent des webhooks et tests Stripe Sandbox réels.
+
+**Suite immédiate sans risque :** attendre la conclusion de `worker-build`, puis conserver les portes fermées. Le prochain changement fonctionnel doit être un workflow Preview opt-in distinct, avec garde d'environnement, activation coordonnée Pages/BFF et Worker, données strictement synthétiques, scénarios CLIENT/PROVIDER et nettoyage contrôlé. Il ne doit pas être greffé au workflow actuel qui certifie uniquement le mode fermé.
