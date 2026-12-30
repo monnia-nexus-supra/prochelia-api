@@ -1,0 +1,59 @@
+# BELYBUZ — relevé de consolidation exécutable
+
+Date : 2026-12-30  
+Candidat : PR #1239  
+HEAD contrôlé : `e4ed18fd8fe8ee83793fe2ea6f75507f58862254`  
+Branche : `belybuz/customer-invitation-onboarding-preview-20261228`
+
+## Décision de sûreté
+
+Ce relevé ne vaut pas autorisation de mise en service. Les flags d'inscription restent fermés. Aucun merge, déploiement, migration distante, restauration, opération Stripe ou changement Production n'est demandé ni effectué.
+
+## 1. Invitation
+
+Le code et les tests runtime couvrent les invitations CLIENT/PROVIDER, les comptes existants, l'expiration, la révocation, l'idempotence, l'acceptation concurrente, la confirmation de majorité et l'isolation tenant. Le workflow E2E distant actuel reste un test négatif : il attend HTTP 503 `API_ROUTE_NOT_ENABLED` lorsque l'onboarding est désactivé. Il ne prouve pas une acceptation positive sur les services Preview déployés.
+
+Sortie requise : workflow manuel opt-in distinct, cible Preview isolée, vérification des deux feature gates, fixtures synthétiques, scénarios positifs et négatifs, nettoyage `if: always()` puis vérification de disparition. Revue indépendante requise avant activation.
+
+## 2. D1 0034/0035
+
+Base Preview contrôlée en lecture seule : `prochelia-preview-eu-2026-11-17`, UUID `e3cf167c-37e1-4d72-9ac6-b3e27c14b97f`. Les deux migrations sont enregistrées comme appliquées (0034 le 28/12/2026 à 19:29:41 ; 0035 le 29/12/2026 à 06:16:32) et les 11 triggers `trg_org_invitation_*` ont été observés.
+
+Point de revue : 0035 réinstalle le trigger d'acceptation avec les mêmes prédicats métier déjà présents dans 0034. Ne pas réécrire l'historique appliqué ; documenter cette migration comme réinstallation/normalisation, sauf nouveau besoin démontré par une migration future.
+
+## 3. Pages → BFF → Worker → D1
+
+Le workflow existant teste le Worker et les routes Pages BFF pour les annuaires, l'authentification, les rôles, la pagination et l'isolation inter-tenant. Il vérifie également le refus fermé des invitations. Les bindings Pages vers les services Preview et le binding Worker vers D1 sont présents.
+
+La preuve de version alignée n'est pas acquise : le dernier déploiement Pages connu utilise le commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, distinct du HEAD candidat. Le Worker Preview connu utilise une version antérieure au HEAD. Il faut un manifeste de release avec SHA Pages/BFF et version Worker/D1, puis des sondes traversant réellement le domaine Pages.
+
+## 4. Sauvegardes et restauration
+
+L'inventaire R2 en lecture seule a montré 15 exports SQL chiffrés et 15 sidecars SHA-256. Les tables D1 de suivi `backup_runs`, `backup_verifications` et `backup_objects` étaient vides lors du contrôle. La cible isolée de restauration précédemment examinée contient 119 tables et ne doit pas être écrasée.
+
+Sortie requise : provisionner une nouvelle D1 Preview isolée et vide, sélectionner un objet R2 précis, vérifier checksum/déchiffrement/import/intégrité/FK, puis conserver le manifeste de résultat. Ne pas assouplir la garde de base vide.
+
+## 5. Stripe Sandbox
+
+Les primitives Stripe Connect et les tests avec fetch mocké existent. Le contrôle HTTPS des URLs d'onboarding et le rejet des identifiants intégrés sont couverts par régression. Cela ne prouve pas un appel API réel en Sandbox. Les routes restent fail-closed et le ledger atomique/idempotent, les webhooks Stripe natifs et les scénarios remboursement/litige/transfert/réconciliation ne sont pas finalisés.
+
+Sortie requise : contrat de ledger D1, adaptateur natif Stripe-Signature, gestion doublons/retries/événements désordonnés, SCA/3DS, remboursements, litiges, transferts et rapprochement, puis recette avec clés `sk_test_` exclusivement sur Preview.
+
+## 6. Sécurité et RGPD
+
+Les tests V7 passent sur le HEAD contrôlé. Cela ne constitue pas un audit indépendant ni une certification RGPD. Une revue doit couvrir minimisation, finalités, information, conservation, droits, sous-traitants, accès, journaux expurgés, secrets, CSRF/XSS, cloisonnement tenant et incidents.
+
+## 7. CI, revue et intégration
+
+Sur le HEAD exact `e4ed18fd8fe8ee83793fe2ea6f75507f58862254`, les trois workflows GitHub Actions sont terminés avec succès :
+- V7 security regression tests — run `52768059660`.
+- PROCHÉLIA Worker build validation — run `52768059665`.
+- PROCHÉLIA migration SQL tests — run `52768059674`.
+
+La PR #1239 reste ouverte, en brouillon et non fusionnée. Aucune revue indépendante n'est attestée ; les revues/commentaires disponibles sont ceux du propriétaire du dépôt. Les trois checks verts ne remplacent pas les recettes distantes manuelles.
+
+Ordre de sortie : revue mainteneur indépendante → recette positive invitation Preview isolée → alignement et manifeste Pages/BFF/Worker/D1 → test de restauration D1 neuve → Sandbox Stripe réel et ledger → revue sécurité/RGPD → décision humaine de release. Fusion et Production sont des décisions séparées.
+
+## Journal de cette mise à jour
+
+Cette note est documentaire. Elle n'exécute aucune action distante sur Cloudflare ou Stripe et ne modifie aucun flag, secret, donnée ou déploiement.
