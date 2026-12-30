@@ -311,11 +311,43 @@ async function postMissions(request, env) {
   }, 503);
 }
 
+async function loginAttemptRateLimit(request, env, email) {
+  // Separate account and source-IP buckets. Each increment is atomic in D1;
+  // the existing production middleware has already ensured this table exists.
+  const windowSeconds = 15 * 60;
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = new Date(Math.floor(now / windowSeconds) * windowSeconds * 1000).toISOString();
+  const ipSubject = await productionSubjectHash(request, '/api/auth/login');
+  const accountSubject = await sha256Base64url('login-account:' + String(email || 'invalid').toLowerCase());
+  const buckets = [
+    { bucket: 'LOGIN_ACCOUNT', subject: accountSubject, limit: 5 },
+    { bucket: 'LOGIN_IP', subject: ipSubject, limit: 20 }
+  ];
+  let blocked = false;
+  for (const item of buckets) {
+    const row = await env.DB.prepare(
+      `INSERT INTO security_rate_limits(id,bucket,subject_hash,window_start,request_count)
+       VALUES(?,?,?,?,1)
+       ON CONFLICT(bucket,subject_hash,window_start)
+       DO UPDATE SET request_count=request_count+1
+       RETURNING request_count`
+    ).bind(crypto.randomUUID(), item.bucket, item.subject, windowStart).first();
+    if (!row || Number(row.request_count) > item.limit) blocked = true;
+  }
+  if (blocked) {
+    const retryAfter = Math.max(1, windowSeconds - (now % windowSeconds));
+    return json({ ok: false, error: 'INVALID_CREDENTIALS', version: VERSION, retry_after_seconds: retryAfter }, 429, { 'retry-after': String(retryAfter) });
+  }
+  return null;
+}
+
 async function login(request, env) {
   if (!env.DB) return json({ ok: false, database: false, version: VERSION }, 503);
   const body = await readJson(request);
   const email = normalizeEmail(body?.email);
   const password = body?.password;
+  const rateLimitResponse = await loginAttemptRateLimit(request, env, email);
+  if (rateLimitResponse) return rateLimitResponse;
   if (!validEmail(email) || !validPassword(password)) {
     return json({ ok: false, error: 'INVALID_CREDENTIALS', version: VERSION }, 401);
   }
@@ -3538,6 +3570,7 @@ async function productionConfigCheck(env, { persist = false } = {}) {
 async function finalProductionAudit(request,env) {
   const gate=await requireAuthRole(request,env,['gerante']); if(gate.error)return gate.error;
   const result=await productionConfigCheck(env);
+  // GET production-check is read-only: no config writes or journal side effects.
   // GET audit endpoint is intentionally read-only; persist audit via explicit mutation endpoint.
   return json({ok:true,version:VERSION,production_gate:result.overall?'OPEN':'CLOSED',ready_for_real_traffic:result.overall,checks:result.checks,note:result.overall?'Architecture gate passed; external business integrations must still be exercised with sandbox/acceptance tests.':'No real production traffic should be enabled until blocking configuration/schema checks are resolved.'});
 }
@@ -4616,7 +4649,9 @@ async function productionSafetySchema(env){
 }
 
 async function productionSubjectHash(request, route){
-  const ip=clean(request.headers.get('CF-Connecting-IP')) || clean(request.headers.get('X-Forwarded-For')) || 'unknown';
+  // Trust only Cloudflare's edge-provided client IP. X-Forwarded-For is client-spoofable
+  // when the Worker is reachable outside a trusted proxy chain; never use it for security buckets.
+  const ip=clean(request.headers.get('CF-Connecting-IP')) || 'unknown';
   return sha256Base64url(`${ip}|${route}`);
 }
 
@@ -4687,6 +4722,19 @@ async function strictProductionAudit(request,env){
 }
 
 const TENANT_SCOPE_BLOCKED_ROUTES = new Map([
+  ['GET /api/payments/onboard', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/onboard', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/status', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/status', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/mission/create', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/mission/finalize', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/mission/finalize', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/payout', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/payout', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/webhook', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/webhook', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute/resolve', 'PAYMENT_FLOW_NOT_ENABLED'],
   ['POST /api/cases', 'TENANT_SCOPED_CASE_CREATE_NOT_READY'],
   ['POST /api/cases/approve', 'TENANT_SCOPED_CASE_APPROVAL_NOT_READY'],
   ['POST /api/complaints', 'TENANT_SCOPED_COMPLAINT_CREATE_NOT_READY'],
