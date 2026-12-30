@@ -108,3 +108,14 @@ Nouvelle lecture directe de la base `prochelia-preview-eu-2026-11-17` :
 Le premier SELECT de contrôle a utilisé à tort la colonne `migration_name` ; le schéma réel utilise `name`. Après lecture de `PRAGMA table_info(d1_migrations)`, la requête corrigée sur `name` a confirmé les deux entrées ci-dessus. Aucun write D1 n'a été exécuté.
 
 Le commit documentaire précédent `30fc20ba8a89344a3b214b51e3abe7fc3be54ecf` ne renvoie pas de runs Actions dans la recherche GitHub effectuée pour les événements `pull_request` et `push`. Les trois checks verts cités plus haut restent ceux du parent `0036baa2...`, pas une preuve de checks sur ce nouveau commit.
+
+
+## Contrôle d'architecture Cloudflare — 2026-12-30 15:11 UTC
+
+- Le diagramme Cloudflare du Worker `prochelia-api-preview` confirme le déploiement `bc5e448f-1c68-460b-84ee-f9f03e769b45`, version `8a15f00e-0cb5-4f8e-b490-d4cf68200d8f` à 100 %, et la liaison `DB` vers la D1 Preview épinglée. Les bindings R2 Preview sont également déclarés.
+- La liste Cloudflare des Pages Preview confirme que le déploiement réussi le plus récent est toujours `701aeebb-5cac-47c6-886c-dc7b6ac010fe`, commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, branche `fix/home-services-workbench-pagination-20261225`, URL `https://701aeebb.prochelia.pages.dev`. Les services `PROCHELIA_API` et `NEXUS_SUPRA` sont déclarés.
+- Le HEAD PR #1239 contrôlé est `f3e43e5c6b842962dd043710497dfc04dbc99348`. Il ne correspond pas au commit du déploiement Pages ; le Worker observé est une version déployée antérieure. Le raccordement de configuration est présent, mais l'alignement d'un même candidat Pages/BFF/Worker/D1 n'est pas établi.
+- Le bucket R2 `prochelia-preview-backups-eu-locked` répond et sa juridiction est EU. Cela ne prouve ni lecture/déchiffrement de chaque sauvegarde ni restauration.
+- Le diagramme indique que les traces Worker sont désactivées. Pour une recette E2E, prévoir des identifiants de corrélation expurgés côté application ou une activation temporaire strictement Preview approuvée ; ne pas exposer de secrets ni de données personnelles.
+
+Aucune modification de déploiement ou de configuration Cloudflare n'a été effectuée pendant ce contrôle.
