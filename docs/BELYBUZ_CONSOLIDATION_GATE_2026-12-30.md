@@ -1,0 +1,88 @@
+# BELYBUZ — dossier de consolidation et portes de sortie
+Date de contrôle : 2026-12-30
+Périmètre : branche `belybuz/customer-invitation-onboarding-preview-20261228`, PR #1239.
+Référence source observée avant ce dossier : `9425af07a25b6ac4ce367f9f3b07914cabed2caa`.
+
+## Décision de sécurité
+
+Ce dossier est un état de contrôle et une liste de critères d'acceptation. Il ne constitue ni une recette de production, ni une validation juridique/RGPD, ni une autorisation de mise en service. Aucun déploiement Production, changement de secret, migration distante, activation de paiement ou ouverture du parcours d'inscription n'est autorisé par ce dossier.
+
+## 1. Inscription sur invitation
+
+**État : protections et migrations présentes ; parcours positif distant non démontré.**
+
+- La PR #1239 contient le durcissement de l'acceptation d'invitation, les contrôles d'appartenance tenant et les tests de profils existants, de jetons révoqués/expirés et de concurrence.
+- Le workflow `.github/workflows/preview-directory-e2e-acceptance.yml` est appelé via `workflow_call`. Son scénario d'acceptance observe le refus fermé quand l'onboarding est désactivé ; il ne démontre pas une acceptation positive de bout en bout.
+- Les tests positifs existants sont des tests automatisés locaux/in-memory. Ils ne remplacent pas une recette distante Preview avec deux rôles et données synthétiques.
+- Pas de revue indépendante attestée à ce stade.
+
+**Critères de sortie :** exécuter une recette Preview isolée avec CLIENT et PROVIDER, nouveau compte et profil existant sans tenant, confirmation adulte, invitation expirée/révoquée/rejouée, rôles OWNER/MANAGER, isolation inter-tenant, absence de fuite de jeton, nettoyage garanti et retour du flag d'onboarding à `false`. Faire examiner la PR par un mainteneur indépendant avant toute ouverture.
+
+## 2. D1 Preview — migrations 0034 et 0035
+
+**État : vérification distante en lecture seule effectuée.**
+
+Base contrôlée : `prochelia-preview-eu-2026-11-17` (D1 Preview).
+- `0034_organization_invitation_onboarding.sql` appliquée le 2026-12-28 à 19:29:41.
+- `0035_invitation_acceptance_guard_hardening.sql` appliquée le 2026-12-29 à 06:16:32.
+- Les 11 triggers `trg_org_invitation_*` attendus ont été observés.
+- Les migrations ont été préservées comme historique ; ne pas réécrire une migration déjà appliquée sur la base distante.
+
+**Point à documenter :** 0035 recrée le garde d'acceptation introduit par 0034 avec les mêmes prédicats métier. Cette vérification ne prouve pas à elle seule l'acceptation positive en trafic.
+
+## 3. Pages → BFF → Worker → D1
+
+**État : liaisons de configuration observées ; chemin de requête de bout en bout non certifié.**
+
+- Le diagramme Cloudflare du Worker Preview confirme le déploiement Worker et ses liaisons déclarées vers D1 Preview et les buckets R2 Preview.
+- La dernière Pages Preview connue est `https://701aeebb.prochelia.pages.dev`, commit `0294930b644cf403e3633aed5bd0d378a030a1f6`. Elle ne correspond pas au HEAD de la PR #1239.
+- La configuration Pages Preview référence le service `prochelia-api-preview` et garde le mode fail-closed.
+- Une liaison déclarée ne prouve ni le trafic effectif, ni que Pages, BFF, Worker et D1 exécutent tous le même commit/contrat.
+
+**Critères de sortie :** déployer uniquement en Preview un candidat identifié, relever les SHA/versions de chaque couche, exécuter des sondes authentifiées et non authentifiées à travers le domaine Pages, vérifier les réponses BFF/Worker et la lecture D1, puis joindre les traces/corrélations expurgées. Aucun test ne doit exposer de données personnelles.
+
+## 4. Sauvegardes et restauration
+
+**État : objets R2 présents ; intégrité et restauration distante non prouvées.**
+
+- 15 objets SQL chiffrés et 15 fichiers de checksum sont présents sous le préfixe Preview du bucket R2 verrouillé.
+- La règle de rétention de 90 jours est activée.
+- Les tables de suivi `backup_runs`, `backup_objects` et `backup_verifications` contiennent chacune zéro ligne.
+- Le workflow de restauration est manuel et protège contre l'écrasement d'une base non vide. La cible de validation précédemment identifiée contient déjà 119 tables ; elle ne doit pas être utilisée comme cible de restauration.
+
+**Critères de sortie :** provisionner une nouvelle D1 isolée et vide, vérifier provenance, déchiffrement et checksum d'un objet précis, restaurer uniquement dans cette cible, comparer les comptages et contrôles d'intégrité, puis consigner le résultat. Ne jamais restaurer sur Preview actif ou Production.
+
+## 5. Paiements Stripe Sandbox
+
+**État : primitives testées avec mocks ; intégration métier et test Stripe réel non terminés.**
+
+- `src/stripe-connect.js` contient des primitives sandbox pour Accounts v2, liens d'onboarding, PaymentIntents EUR, transferts séparés et vérification de signature Stripe.
+- `tests/stripe-connect-sandbox.test.mjs` utilise un fetch simulé ; ces tests ne prouvent pas qu'un compte Stripe Sandbox a accepté les appels.
+- Dans `src/index.js`, `paymentsConfigured()` retourne volontairement `false`. Les routes métier ne sont donc pas activées par la seule présence de secrets.
+- Le webhook métier existant utilise son propre contrat de signature et bloque les transitions financières exigeant un ledger atomique. Il n'est pas encore l'adaptateur natif Stripe prêt à l'emploi.
+
+**Critères de sortie :** définir le contrat de ledger D1 atomique et idempotent, connecter les événements Stripe natifs avec vérification `Stripe-Signature`, gérer retries/doublons, SCA/3DS, échecs, remboursements, litiges, transferts différés et rapprochement. Exécuter des tests API avec de vraies clés `sk_test_` uniquement après configuration autorisée des secrets Preview. Garder toutes les routes et tous les transferts fermés jusque-là. Separate charges and transfers n'est pas un escrow.
+
+## 6. Sécurité et RGPD
+
+**État : CI de sécurité verte sur le HEAD contrôlé ; audit indépendant et conformité globale non établis.**
+
+À examiner avant mise en service : minimisation des données, finalités et bases légales, information des personnes, durées de conservation, droits d'accès/export/effacement, sous-traitants et transferts, contrôle des accès, journaux expurgés, secrets, limitation de débit, protection CSRF/XSS, cloisonnement tenant, gestion des incidents et preuve de restauration. Les contrôles automatisés ne valent pas certification RGPD.
+
+## 7. Intégration finale sans risque Production
+
+**État : PR conservée en brouillon/non fusionnée ; déploiement Production non demandé.**
+
+- HEAD de référence contrôlé : `9425af07a25b6ac4ce367f9f3b07914cabed2caa`.
+- Les workflows worker-build, v7-security et migration-sql étaient verts pour ce HEAD au contrôle.
+- Pages Production est désactivé côté déploiements automatiques dans la configuration observée.
+- Les versions Pages/Worker actuellement déployées ne doivent pas être considérées comme une livraison du HEAD de la PR sans preuve de déploiement aligné.
+
+**Ordre de sortie recommandé :** revue indépendante → tests positifs Preview isolés → alignement Preview par SHA → recette Pages/BFF/Worker/D1 → restauration isolée vérifiée → Stripe Sandbox réel et ledger → revue sécurité/RGPD → décision humaine de release. Fusion et Production restent des décisions séparées.
+
+## Journal de vérification
+
+- Contrôle D1 et configuration Cloudflare : lecture seule.
+- Architecture Worker : diagramme Cloudflare consulté ; il décrit les liaisons déclarées, pas la preuve du trafic applicatif.
+- Code paiement : lecture du code et des tests sur la branche PR.
+- Aucune migration, restauration, création de compte Stripe, opération financière, activation de flag ou publication Production n'a été exécutée dans le cadre de ce dossier.
