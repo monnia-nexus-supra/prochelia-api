@@ -198,3 +198,20 @@ The latest documentation-only commits on the PR branch do not yet have
 associated GitHub Actions runs. The last three green workflows remain tied
 to code commit `2156907a464e4f704569ba063b79d3e361d832a3`; do not attribute
 those results to subsequent documentation commits.
+
+## Invitation regression coverage extension — 2026-12-30
+
+The runtime test suite now includes two additional negative acceptance cases:
+- A revoked invitation token is rejected with HTTP 404 and must not create
+  a user or active CLIENT membership.
+- An expired invitation token is rejected with HTTP 404 and must not create
+  a user or active CLIENT membership. Expiry is simulated only in the
+  in-memory SQLite fixture by dropping the immutable-identity trigger in
+  that isolated test database; no Preview or remote database is modified.
+
+These tests were added in code commit
+`1cc800f6fc3a576004251df6276fdc18d3bd9607`. Their presence in the GitHub
+file was re-fetched and verified. At the time this note was written, no
+GitHub Actions runs were returned for that commit, so the new tests are
+coverage additions only and are not reported as passing. Remote positive
+E2E and independent review remain release blockers.
