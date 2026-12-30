@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import worker from "../src/index.js";
 
 test("all advertised payment routes fail closed before touching D1", async () => {
@@ -42,4 +43,16 @@ test("all advertised payment routes fail closed before touching D1", async () =>
     }
   }
   assert.equal(databaseCalls, 0);
+});
+
+test("payment hard-stop route map contains no duplicate method/path keys", async () => {
+  const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const start = source.indexOf("const TENANT_SCOPE_BLOCKED_ROUTES = new Map([");
+  const end = source.indexOf("\n]);", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const entries = [...source.slice(start, end).matchAll(/\['(GET|POST|PUT|PATCH|DELETE) ([^']+)',\s*'[^']+'\]/g)]
+    .map(match => `${match[1]} ${match[2]}`);
+  assert.ok(entries.length > 0, "route map entries must be discoverable");
+  assert.equal(new Set(entries).size, entries.length, "duplicate blocked route keys are not allowed");
 });
