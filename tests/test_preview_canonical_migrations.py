@@ -653,3 +653,50 @@ for table in TENANT_SCOPED_TABLES:
     assert columns["tenant_id"][3] == 0, f"legacy Preview {table}.tenant_id must remain nullable"
 
 print("PASS: legacy Preview 0023 schema preserved; 0024/0025 tenant scope verified; 0026 preserves existing resource links and 0032 repairs the organization status index.")
+
+
+# Migration 0035 must be safely re-applicable on a Preview database where 0034
+# is already recorded. This mirrors the incremental upgrade path and verifies
+# that re-installing the membership guard does not remove the profile guard.
+upgrade_0035_db = sqlite3.connect(":memory:")
+upgrade_0035_db.execute("PRAGMA foreign_keys = ON")
+for migration_name in EXPECTED:
+    upgrade_0035_db.executescript((MIGRATIONS / migration_name).read_text(encoding="utf-8"))
+
+def trigger_sql(connection, trigger_name):
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (trigger_name,)
+    ).fetchone()
+    assert row and row[0], f"Missing required trigger: {trigger_name}"
+    return " ".join(row[0].lower().split())
+
+membership_guard_before = trigger_sql(
+    upgrade_0035_db, "trg_org_invitation_accept_requires_membership"
+)
+profile_guard_before = trigger_sql(
+    upgrade_0035_db, "trg_org_invitation_accept_requires_confirmed_linked_profile"
+)
+upgrade_0035_db.executescript(
+    (MIGRATIONS / "0035_invitation_acceptance_guard_hardening.sql").read_text(encoding="utf-8")
+)
+membership_guard_after = trigger_sql(
+    upgrade_0035_db, "trg_org_invitation_accept_requires_membership"
+)
+profile_guard_after = trigger_sql(
+    upgrade_0035_db, "trg_org_invitation_accept_requires_confirmed_linked_profile"
+)
+assert membership_guard_after == membership_guard_before, (
+    "0035 must preserve the membership/tenant/inviter/expiry acceptance guard"
+)
+assert profile_guard_after == profile_guard_before, (
+    "0035 must preserve the separate confirmed-profile acceptance guard"
+)
+# A second application must remain successful and leave both guards unchanged.
+upgrade_0035_db.executescript(
+    (MIGRATIONS / "0035_invitation_acceptance_guard_hardening.sql").read_text(encoding="utf-8")
+)
+assert trigger_sql(upgrade_0035_db, "trg_org_invitation_accept_requires_membership") == membership_guard_before
+assert trigger_sql(upgrade_0035_db, "trg_org_invitation_accept_requires_confirmed_linked_profile") == profile_guard_before
+assert not upgrade_0035_db.execute("PRAGMA foreign_key_check").fetchall()
+assert upgrade_0035_db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+upgrade_0035_db.close()
