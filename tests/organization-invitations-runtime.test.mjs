@@ -370,3 +370,22 @@ test("expired invitation cannot be accepted and creates no account or membership
   assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND role='CLIENT'").get(organizationId).n,0);
   assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(created.payload.invitation.id).status,"PENDING");
 });
+
+test("adult confirmation is mandatory and a refused confirmation leaves the invitation pending",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Adult Confirmation Guard Org",country_code:"FR"},idempotencyKey:"org-adult-confirm-0001"});
+  assert.equal(org.response.status,201);
+  const organizationId=org.payload.organization.id;
+  const invitation=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-adult-confirm-0001",body:{email:"adult-guard@example.invalid",role:"CLIENT"}});
+  assert.equal(invitation.response.status,201);
+  const rejected=await call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:{
+    invite_token:invitation.payload.invite_token,adult_confirmed:false,
+    first_name:"Not",last_name:"Confirmed",password:"StrongPassword!123"
+  }});
+  assert.equal(rejected.response.status,400);
+  assert.equal(rejected.payload.error,"INVALID_INVITATION_ACCEPTANCE");
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(invitation.payload.invitation.id).status,"PENDING");
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE lower(email)='adult-guard@example.invalid'").get().n,0);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND role='CLIENT'").get(organizationId).n,0);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='ACCEPTED'").get(invitation.payload.invitation.id).n,0);
+});
