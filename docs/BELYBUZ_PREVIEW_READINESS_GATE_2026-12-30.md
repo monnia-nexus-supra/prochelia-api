@@ -228,3 +228,14 @@ The current PR #1239 head was fetched as `87ac386cbaa8260a19a6dad333f1ddf7a62fe0
 This exact-HEAD CI result includes the runtime regression coverage added for revoked and expired invitations. It validates the automated workflow suites only. It does not substitute for the manually approved positive Preview invitation E2E, the isolated R2 restore, a PSP Sandbox transaction/atomic ledger, Pages/BFF/Worker/D1 release-version alignment, or an independent security/privacy review.
 
 PR #1239 remains open, draft, and unmerged. The review records fetched at this check contain no independent maintainer approval; the available submitted reviews are comments authored by the PR owner. The release gates and safety boundaries above remain unchanged: onboarding disabled, no production deployment, no merge, no live payment, and no Production data operation.
+
+
+## Documentation-head CI refresh — 2026-12-30
+
+The documentation commit `798d8f8c19515f2dff577d795d324354e6d280d3` has now also completed all three required GitHub Actions workflows successfully:
+
+- Migration SQL tests: run `52692697829` — success.
+- V7 security regression tests: run `52692697910` — success.
+- Worker build validation: run `52692697846` — success. The Worker job completed syntax validation, language/Preview CORS/Pages-to-Worker E2E contract tests, guarded workflow lint, isolated Preview config generation, and Wrangler bundle validation only (no deployment).
+
+This confirms the readiness-document update itself is covered by the same CI gates. It does not close the independent release blockers: positive Preview invitation E2E, exact Pages/BFF/Worker/D1 release manifest, isolated R2 restore, PSP Sandbox adapter and atomic ledger, and independent maintainer/security/privacy review. PR #1239 remains draft and unmerged; onboarding remains disabled and no Production operation was performed.
