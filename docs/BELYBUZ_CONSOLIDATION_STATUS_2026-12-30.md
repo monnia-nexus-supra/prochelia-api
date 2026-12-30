@@ -74,3 +74,25 @@ Le bucket `prochelia-preview-backups-eu-locked` a été interrogé avec le heade
 ## Contrôle D1 et CI exact-HEAD — 30/12/2026
 
 Le registre `d1_migrations` retourne 36 entrées ; la migration maximale est `0035_invitation_acceptance_guard_hardening.sql`. Les tables `backup_runs`, `backup_verifications` et `backup_objects` retournent chacune zéro ligne. Les trois workflows CI du HEAD `4a71a988b53a39b9f693ec1b3f83a6ab32a28277` sont terminés avec succès : V7 `52772229090`, Worker `52772229039`, SQL `52772229038`.
+
+
+## Reprise de construction — contrôle exact-HEAD du 30/12/2026
+
+Le commit `0036baa2d0a6fcb944545137614614345d15ce31` a terminé avec succès les trois workflows GitHub Actions :
+- V7 security regression tests : run `52772544736` — success.
+- PROCHÉLIA Worker build validation : run `52772545280` — success.
+- PROCHÉLIA migration SQL tests : run `52772544746` — success.
+
+Ces résultats valident les suites CI sur le code et les workflows du commit. Ils ne prouvent pas l'E2E positif distant, l'alignement des versions Pages/Worker/D1, la restauration d'une sauvegarde chiffrée, les appels réels Stripe Sandbox, ni une revue indépendante sécurité/RGPD.
+
+### Limites restant explicitement ouvertes
+
+- **Invitation :** le workflow d'acceptance actuellement appelé par `workflow_call` reste une vérification fail-closed quand le flag est désactivé. Les tests positifs sont locaux/in-memory. La recette Preview positive nécessite un workflow opt-in séparé, des fixtures synthétiques et un nettoyage vérifié.
+- **D1 :** les 36 migrations sont enregistrées, dont 0034 et 0035. Aucun SQL distant n'a été exécuté pendant ce contrôle.
+- **Pages/BFF/Worker/D1 :** les liaisons configurées ne suffisent pas à prouver que les quatre couches exécutent un même candidat. La dernière Pages Preview et la version Worker relevées antérieurement ne correspondent pas au HEAD candidat.
+- **Sauvegardes :** R2 contient les objets chiffrés et sidecars ; les tables D1 `backup_runs`, `backup_objects` et `backup_verifications` sont vides. Aucun déchiffrement ni restore n'a été réalisé.
+- **Stripe :** primitives et mocks uniquement ; aucun appel API réel avec clé `sk_test_`, aucun ledger de règlement complet ni webhook natif éprouvé.
+- **Sécurité/RGPD :** CI automatisée verte ; pas d'audit indépendant ni de validation juridique/RGPD globale.
+- **Gouvernance :** PR #1239 toujours en brouillon/non fusionnée ; les reviews visibles sont des commentaires du propriétaire du dépôt, sans approbation indépendante attestée.
+
+Aucun déploiement, changement de flag, migration distante, restauration, opération Stripe ou changement Production n'a été effectué.
