@@ -30,7 +30,14 @@ test("all advertised payment routes fail closed before touching D1", async () =>
       assert.equal(response.headers.get("cache-control"), "no-store");
       const body = await response.json();
       assert.equal(body.ok, false);
-      assert.equal(body.error, "PAYMENT_FLOW_NOT_ENABLED");
+      const tenantScopedError = method === "POST" && path === "/api/payments/mission/create"
+        ? "TENANT_SCOPED_PAYMENT_CREATION_NOT_READY"
+        : method === "POST" && path === "/api/payments/dispute"
+          ? "TENANT_SCOPED_PAYMENT_DISPUTE_NOT_READY"
+          : method === "POST" && path === "/api/payments/dispute/resolve"
+            ? "TENANT_SCOPED_PAYMENT_DISPUTE_RESOLUTION_NOT_READY"
+            : "PAYMENT_FLOW_NOT_ENABLED";
+      assert.equal(body.error, tenantScopedError);
       assert.equal(body.write_enabled, false);
     }
   }

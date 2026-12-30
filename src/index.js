@@ -3538,6 +3538,7 @@ async function productionConfigCheck(env, { persist = false } = {}) {
 async function finalProductionAudit(request,env) {
   const gate=await requireAuthRole(request,env,['gerante']); if(gate.error)return gate.error;
   const result=await productionConfigCheck(env);
+  // GET production-check is read-only: no config writes or journal side effects.
   // GET audit endpoint is intentionally read-only; persist audit via explicit mutation endpoint.
   return json({ok:true,version:VERSION,production_gate:result.overall?'OPEN':'CLOSED',ready_for_real_traffic:result.overall,checks:result.checks,note:result.overall?'Architecture gate passed; external business integrations must still be exercised with sandbox/acceptance tests.':'No real production traffic should be enabled until blocking configuration/schema checks are resolved.'});
 }
@@ -4687,6 +4688,22 @@ async function strictProductionAudit(request,env){
 }
 
 const TENANT_SCOPE_BLOCKED_ROUTES = new Map([
+  ['GET /api/payments/onboard', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/onboard', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/status', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/status', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/mission/create', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/mission/create', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/mission/finalize', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/mission/finalize', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/payout', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/payout', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/webhook', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['POST /api/payments/webhook', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute/resolve', 'PAYMENT_FLOW_NOT_ENABLED'],
+  ['GET /api/payments/dispute/resolve', 'PAYMENT_FLOW_NOT_ENABLED'],
   ['POST /api/cases', 'TENANT_SCOPED_CASE_CREATE_NOT_READY'],
   ['POST /api/cases/approve', 'TENANT_SCOPED_CASE_APPROVAL_NOT_READY'],
   ['POST /api/complaints', 'TENANT_SCOPED_COMPLAINT_CREATE_NOT_READY'],
