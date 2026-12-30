@@ -700,3 +700,74 @@ assert trigger_sql(upgrade_0035_db, "trg_org_invitation_accept_requires_confirme
 assert not upgrade_0035_db.execute("PRAGMA foreign_key_check").fetchall()
 assert upgrade_0035_db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 upgrade_0035_db.close()
+
+
+# Acceptance must also fail when the invitation has expired or its inviter
+# loses active OWNER/MANAGER authority after issuing it. These are the exact
+# incremental guarantees added by migration 0035; all records are synthetic.
+def seed_acceptance_candidate(user_id, email, invitation_id, token_digest, expires_at):
+    db.execute(
+        """INSERT INTO users
+           (id,role,email,first_name,last_name,password_hash,status,adult_confirmed_at)
+           VALUES (?, 'client', ?, 'Synthetic', 'Invitee', 'TEST_ONLY_NOT_AUTHENTICATABLE', 'active', CURRENT_TIMESTAMP)""",
+        (user_id, email),
+    )
+    db.execute(
+        """INSERT INTO organization_memberships
+           (id,organization_id,user_id,role,status,invited_by_user_id,activated_at)
+           VALUES (?, 'org-a', ?, 'CLIENT', 'active', 'user-a', CURRENT_TIMESTAMP)""",
+        ('membership-' + user_id, user_id),
+    )
+    db.execute(
+        "INSERT INTO clients (id,user_id,tenant_id) VALUES (?,?,'org-a')",
+        ('client-' + user_id, user_id),
+    )
+    db.execute(
+        """INSERT INTO organization_resource_links
+           (id,organization_id,resource_type,resource_id,status,linked_by_user_id)
+           VALUES (?, 'org-a', 'client', ?, 'active', 'user-a')""",
+        ('link-' + user_id, 'client-' + user_id),
+    )
+    db.execute(
+        """INSERT INTO organization_invitations
+           (id,organization_id,email_normalized,intended_role,token_sha256,idempotency_key,invited_by_user_id,expires_at)
+           VALUES (?, 'org-a', ?, 'CLIENT', ?, ?, 'user-a', ?)""",
+        (invitation_id, email, token_digest, 'idempotency-' + invitation_id, expires_at),
+    )
+
+seed_acceptance_candidate(
+    'invited-expired', 'expired@example.invalid', 'invite-expired', 'e' * 43,
+    '2000-01-01T00:00:00Z'
+)
+try:
+    db.execute(
+        """UPDATE organization_invitations
+              SET status='ACCEPTED',accepted_user_id='invited-expired',accepted_at=CURRENT_TIMESTAMP
+            WHERE id='invite-expired'"""
+    )
+    raise AssertionError("An expired invitation must not be accepted.")
+except sqlite3.IntegrityError:
+    pass
+assert db.execute(
+    "SELECT status FROM organization_invitations WHERE id='invite-expired'"
+).fetchone()[0] == 'PENDING'
+
+seed_acceptance_candidate(
+    'invited-revoked-manager', 'revoked-manager@example.invalid',
+    'invite-revoked-manager', 'f' * 43, '2099-01-01T00:00:00Z'
+)
+db.execute(
+    "UPDATE organization_memberships SET status='suspended' WHERE organization_id='org-a' AND user_id='user-a'"
+)
+try:
+    db.execute(
+        """UPDATE organization_invitations
+              SET status='ACCEPTED',accepted_user_id='invited-revoked-manager',accepted_at=CURRENT_TIMESTAMP
+            WHERE id='invite-revoked-manager'"""
+    )
+    raise AssertionError("An invitation must not be accepted after its inviter loses active membership.")
+except sqlite3.IntegrityError:
+    pass
+assert db.execute(
+    "SELECT status FROM organization_invitations WHERE id='invite-revoked-manager'"
+).fetchone()[0] == 'PENDING'
