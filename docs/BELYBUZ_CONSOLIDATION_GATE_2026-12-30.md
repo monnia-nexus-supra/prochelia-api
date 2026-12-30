@@ -116,3 +116,13 @@ Base contrôlée : `prochelia-preview-eu-2026-11-17` (D1 Preview).
 - Inspection Cloudflare Pages : le dernier déploiement Preview réussi relevé est `701aeebb-5cac-47c6-886c-dc7b6ac010fe`, commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, branche `fix/home-services-workbench-pagination-20261225`. Les services Pages déclarés pointent vers `prochelia-api-preview` et `belybuz-nexus-supra-preview`; le flag `BELYBUZ_CLIENT_ONBOARDING_ENABLED` reste `false`.
 - **Blocage d'alignement confirmé :** le déploiement Pages Preview actuel n'est pas construit depuis le HEAD de la PR #1239 (`c841eb39...`). Ne pas déclarer la chaîne Pages → BFF → Worker → D1 intégralement validée, ni lancer le test d'invitation positive, avant un déploiement Preview contrôlé et épinglé sur le candidat exact.
 - Aucun déploiement, changement de configuration, activation de flag, migration ou opération de paiement n'a été exécuté pendant cette vérification.
+
+
+## Addendum sauvegardes / revue — 2026-12-30 (relecture en lecture seule)
+
+- Le HEAD `75e7d1d32d65d7acb67a1f31028fa486cfd63276` a ses trois contrôles exact-HEAD réussis : `worker-build`, `migration-sql`, `v7-security`.
+- D1 Preview : les tables de suivi `backup_runs`, `backup_verifications` et `backup_objects` contiennent chacune zéro ligne. Il n'existe donc pas de preuve de suivi applicatif d'une sauvegarde ou d'une vérification de restauration dans ces tables.
+- R2 (juridiction EU), préfixe `preview-d1/prochelia-preview-eu-2026-11-17/` : inventaire API en lecture seule de 30 objets, soit 15 exports chiffrés `.sql.gpg` et 15 sidecars `.sha256`. Les deux objets les plus récents ont été déposés le 2026-12-29 vers 06:16 UTC. Leur présence et les sidecars ne prouvent pas à eux seuls que le déchiffrement et la restauration D1 ont été exécutés avec succès.
+- La restauration reste non certifiée : le workflow existant cible une D1 isolée qui, lors du dernier contrôle connu, contenait déjà 119 tables applicatives et ne satisfaisait pas la garde de cible vide. Ne pas assouplir cette garde et ne pas restaurer sur la D1 Preview active.
+- PR #1239 : les deux revues actuellement visibles sont des commentaires du propriétaire du dépôt ; aucun reviewer n'est demandé. La revue indépendante reste une condition de sortie, pas une tâche qu'on peut simuler.
+- Aucune opération d'écriture Cloudflare, restauration, suppression R2, activation de flag, déploiement, opération Stripe ou action Production n'a été exécutée dans cette reprise.
