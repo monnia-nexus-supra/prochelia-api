@@ -36,3 +36,21 @@ test("system scale and backup routes require an authenticated GERANTE session", 
     assert.match(match[0], new RegExp(action), `${path} must call its expected action only after authorization`);
   }
 });
+
+test("login uses atomic per-account and per-IP throttling before user lookup", () => {
+  const helperStart = source.indexOf("async function loginAttemptRateLimit");
+  const loginStart = source.indexOf("async function login(request, env)");
+  const userLookup = source.indexOf("FROM users WHERE email = ? LIMIT 1", loginStart);
+  assert.notEqual(helperStart, -1, "login throttling helper must exist");
+  assert.notEqual(loginStart, -1, "login handler must exist");
+  assert.ok(userLookup > loginStart, "login must query users");
+  const helperEnd = source.indexOf("\nasync function login(", helperStart);
+  const helper = source.slice(helperStart, helperEnd);
+  assert.match(helper, /LOGIN_ACCOUNT/);
+  assert.match(helper, /LOGIN_IP/);
+  assert.match(helper, /ON CONFLICT\(bucket,subject_hash,window_start\)/);
+  assert.match(helper, /request_count=request_count\+1/);
+  assert.match(helper, /RETURNING request_count/);
+  const handler = source.slice(loginStart, userLookup);
+  assert.match(handler, /loginAttemptRateLimit\(request, env, email\)/);
+});
