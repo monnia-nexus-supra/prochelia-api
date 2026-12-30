@@ -99,3 +99,36 @@ Remaining gate:
 ## Safety boundary
 
 At the time of this review, onboarding remains disabled. No production deployment, merge, live payment, or production data operation is authorized by this document.
+
+
+## Evidence refresh — 2026-12-30 05:54 UTC
+
+The PR head advanced after the initial review above. Current PR #1239 head is
+`95e3b7681ee2549eeeb45bac4f0ccd02c4cdc445`. Exact-HEAD GitHub Actions
+runs were fetched for that SHA and all three completed successfully:
+
+- V7 security regression tests: run `52688074940`; job `v7-security`
+  passed workflow lint and V7 authorization regression tests.
+- PROCHÉLIA migration SQL tests: run `52688074983`; job `migration-sql`
+  passed isolated SQL migration and payment-ledger invariant validation.
+- PROCHÉLIA Worker build validation: run `52688074902`; job
+  `worker-build` passed Worker syntax, language/Preview CORS/Pages-to-Worker
+  E2E contracts, guarded workflow lint, isolated config generation, and
+  Wrangler bundle validation (no deployment).
+
+This supersedes the earlier statement that the docs-only commit had no CI:
+the exact current PR head now has three successful runs. These are CI results,
+not a positive invitation acceptance test, remote restore test, PSP Sandbox
+transaction, independent review, or production approval.
+
+A fresh read-only D1 query reconfirmed that migrations 0034 and 0035 are
+recorded as applied and that 11 `trg_org_invitation_*` triggers exist.
+The three backup tracking tables still report zero rows. The live Worker
+architecture inspection confirms the Preview Worker is deployed at 100% on
+version `8a15f00e-0cb5-4f8e-b490-d4cf68200d8f`, with the expected Preview D1
+and R2 resource bindings. The Pages deployment previously observed still
+points to a different branch/commit than this PR head; a pinned release
+manifest and positive end-to-end acceptance run remain required.
+
+The PR currently has no requested reviewers and the fetched review submissions
+are comments authored by the PR owner, not an independent maintainer approval.
