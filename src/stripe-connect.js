@@ -98,7 +98,11 @@ export async function createStripeOnboardingLink(env, input, options = {}) {
   const account = requiredString(input?.accountId, "account_id", 255);
   const refreshUrl = new URL(requiredString(input?.refreshUrl, "refresh_url", 2048));
   const returnUrl = new URL(requiredString(input?.returnUrl, "return_url", 2048));
-  if (!["https:", "http:"].includes(refreshUrl.protocol) || !["https:", "http:"].includes(returnUrl.protocol)) {
+  // Stripe-hosted onboarding links must only redirect to authenticated HTTPS
+  // origins. Reject plaintext HTTP and embedded credentials before any API call.
+  if ([refreshUrl, returnUrl].some(url =>
+    url.protocol !== "https:" || url.username || url.password
+  )) {
     throw new TypeError("INVALID_ONBOARDING_URL");
   }
   const idempotencyKey = requiredString(options.idempotencyKey, "idempotency_key", 200);
