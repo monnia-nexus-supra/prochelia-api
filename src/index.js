@@ -311,11 +311,43 @@ async function postMissions(request, env) {
   }, 503);
 }
 
+async function loginAttemptRateLimit(request, env, email) {
+  // Separate account and source-IP buckets. Each increment is atomic in D1;
+  // the existing production middleware has already ensured this table exists.
+  const windowSeconds = 15 * 60;
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = new Date(Math.floor(now / windowSeconds) * windowSeconds * 1000).toISOString();
+  const ipSubject = await productionSubjectHash(request, '/api/auth/login');
+  const accountSubject = await sha256Base64url('login-account:' + String(email || 'invalid').toLowerCase());
+  const buckets = [
+    { bucket: 'LOGIN_ACCOUNT', subject: accountSubject, limit: 5 },
+    { bucket: 'LOGIN_IP', subject: ipSubject, limit: 20 }
+  ];
+  let blocked = false;
+  for (const item of buckets) {
+    const row = await env.DB.prepare(
+      `INSERT INTO security_rate_limits(id,bucket,subject_hash,window_start,request_count)
+       VALUES(?,?,?,?,1)
+       ON CONFLICT(bucket,subject_hash,window_start)
+       DO UPDATE SET request_count=request_count+1
+       RETURNING request_count`
+    ).bind(crypto.randomUUID(), item.bucket, item.subject, windowStart).first();
+    if (!row || Number(row.request_count) > item.limit) blocked = true;
+  }
+  if (blocked) {
+    const retryAfter = Math.max(1, windowSeconds - (now % windowSeconds));
+    return json({ ok: false, error: 'INVALID_CREDENTIALS', version: VERSION, retry_after_seconds: retryAfter }, 429, { 'retry-after': String(retryAfter) });
+  }
+  return null;
+}
+
 async function login(request, env) {
   if (!env.DB) return json({ ok: false, database: false, version: VERSION }, 503);
   const body = await readJson(request);
   const email = normalizeEmail(body?.email);
   const password = body?.password;
+  const rateLimitResponse = await loginAttemptRateLimit(request, env, email);
+  if (rateLimitResponse) return rateLimitResponse;
   if (!validEmail(email) || !validPassword(password)) {
     return json({ ok: false, error: 'INVALID_CREDENTIALS', version: VERSION }, 401);
   }
