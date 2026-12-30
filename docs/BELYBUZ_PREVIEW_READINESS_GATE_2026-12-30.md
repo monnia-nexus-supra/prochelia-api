@@ -133,11 +133,13 @@ manifest and positive end-to-end acceptance run remain required.
 The PR currently has no requested reviewers and the fetched review submissions
 are comments authored by the PR owner, not an independent maintainer approval.
 
-## Evidence refresh — exact PR head 2026-12-30 06:xx UTC
+## Evidence refresh — exact PR head 2026-12-30 (heure de relevé non consignée)
 
-The current PR #1239 head was re-fetched as
-`2156907a464e4f704569ba063b79d3e361d832a3`. GitHub Actions for this exact
-commit report all three required workflows completed successfully:
+The code commit evaluated in this evidence refresh was
+`2156907a464e4f704569ba063b79d3e361d832a3`. GitHub Actions for that exact
+code commit report all three required workflows completed successfully.
+This documentation update is a subsequent docs-only commit and has no
+workflow runs of its own at the time of this check:
 
 - Worker build validation: run `52690706018` — success.
 - Migration SQL tests: run `52690706027` — success.
