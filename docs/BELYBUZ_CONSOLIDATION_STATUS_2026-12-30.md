@@ -2,7 +2,7 @@
 
 Date : 2026-12-30  
 Candidat : PR #1239  
-HEAD contrôlé : `5e46d0635042129a68930c76b363a6b58e570edc`  
+HEAD contrôlé : `753e429ae0f4fd9f0966788ffc70bb894a1074ef`  
 Branche : `belybuz/customer-invitation-onboarding-preview-20261228`
 
 ## Décision de sûreté
@@ -25,7 +25,7 @@ Point de revue : 0035 réinstalle le trigger d'acceptation avec les mêmes préd
 
 Le workflow existant teste le Worker et les routes Pages BFF pour les annuaires, l'authentification, les rôles, la pagination et l'isolation inter-tenant. Il vérifie également le refus fermé des invitations. Les bindings Pages vers les services Preview et le binding Worker vers D1 sont présents.
 
-La preuve de version alignée n'est pas acquise : le dernier déploiement Pages connu utilise le commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, distinct du HEAD candidat. Contrôle Cloudflare du 30/12/2026 à 14:37 UTC : le Worker `prochelia-api-preview` est toujours déployé à 100 % sur la version `8a15f00e-0cb5-4f8e-b490-d4cf68200d8f`, avec binding `DB` vers la D1 ci-dessus et les deux bindings R2 Preview. Cette version ne correspond pas au HEAD candidat `5e46d0635042129a68930c76b363a6b58e570edc`. Il faut un manifeste de release avec SHA Pages/BFF et version Worker/D1, puis des sondes traversant réellement le domaine Pages.
+La preuve de version alignée n'est pas acquise : le dernier déploiement Pages Preview contrôlé le 30/12/2026 utilise le commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, distinct du HEAD candidat. Le projet Pages `prochelia` garde `BELYBUZ_CLIENT_ONBOARDING_ENABLED=false`, `BELYBUZ_CLIENT_ONBOARDING_ENV=preview`, `fail_open=false`, et ses services Preview `PROCHELIA_API`/`NEXUS_SUPRA`. Contrôle Cloudflare du 30/12/2026 à 14:37 UTC : le Worker `prochelia-api-preview` est déployé à 100 % sur la version `8a15f00e-0cb5-4f8e-b490-d4cf68200d8f`, avec binding `DB` vers la D1 ci-dessus et les deux bindings R2 Preview. Cette version ne correspond pas au HEAD candidat `753e429ae0f4fd9f0966788ffc70bb894a1074ef`. Il faut un manifeste de release avec SHA Pages/BFF et version Worker/D1, puis des sondes traversant réellement le domaine Pages.
 
 ## 4. Sauvegardes et restauration
 
@@ -45,10 +45,10 @@ Les tests V7 passent sur le HEAD contrôlé. Cela ne constitue pas un audit ind�
 
 ## 7. CI, revue et intégration
 
-Sur le HEAD exact `5e46d0635042129a68930c76b363a6b58e570edc`, les trois workflows GitHub Actions sont terminés avec succès :
-- V7 security regression tests — run `52771512432` ; lint des workflows Preview et tests de régression d'autorisation réussis.
-- PROCHÉLIA Worker build validation — run `52771512417` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
-- PROCHÉLIA migration SQL tests — run `52771512448` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
+Sur le HEAD exact `753e429ae0f4fd9f0966788ffc70bb894a1074ef`, les trois workflows GitHub Actions sont terminés avec succès :
+- V7 security regression tests — run `52771745075` ; lint des workflows Preview et tests de régression d'autorisation réussis.
+- PROCHÉLIA Worker build validation — run `52771744627` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
+- PROCHÉLIA migration SQL tests — run `52771744613` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
 
 Ces jobs valident le commit documentaire exact et les suites automatisées correspondantes. Ils ne constituent pas une recette positive d'invitation sur les services Preview déployés, un test de restauration réel ni une transaction Stripe Sandbox.
 
@@ -59,3 +59,8 @@ Ordre de sortie : revue mainteneur indépendante → recette positive invitation
 ## Journal de cette mise à jour
 
 Cette note est documentaire. Elle n'exécute aucune action distante sur Cloudflare ou Stripe et ne modifie aucun flag, secret, donnée ou déploiement.
+
+
+## Contrôle de déploiement Pages et CI — 30/12/2026
+
+Le projet Pages `prochelia` a été interrogé en lecture seule. Le dernier Preview est `https://701aeebb.prochelia.pages.dev`, construit depuis la branche `fix/home-services-workbench-pagination-20261225` et le commit `0294930b644cf403e3633aed5bd0d378a030a1f6`, avec étape deploy réussie. Le flag onboarding Pages reste à `false`. Les trois workflows CI du HEAD `753e429ae0f4fd9f0966788ffc70bb894a1074ef` sont désormais tous `success` (runs `52771745075`, `52771744627`, `52771744613`). Cela ne change pas le constat : Pages et Worker ne sont pas prouvés alignés sur le candidat ; aucun déploiement n'a été effectué pendant ce contrôle.
