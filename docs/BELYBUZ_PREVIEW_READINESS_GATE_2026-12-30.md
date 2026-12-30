@@ -215,3 +215,16 @@ file was re-fetched and verified. At the time this note was written, no
 GitHub Actions runs were returned for that commit, so the new tests are
 coverage additions only and are not reported as passing. Remote positive
 E2E and independent review remain release blockers.
+
+
+## Exact-HEAD CI refresh — 2026-12-30 (latest check)
+
+The current PR #1239 head was fetched as `87ac386cbaa8260a19a6dad333f1ddf7a62fe0f7`. GitHub Actions for this exact SHA have now completed with all three required workflows successful:
+
+- PROCHÉLIA migration SQL tests: run `52692493113` — success.
+- V7 security regression tests: run `52692493166` — success.
+- PROCHÉLIA Worker build validation: run `52692493124` — success.
+
+This exact-HEAD CI result includes the runtime regression coverage added for revoked and expired invitations. It validates the automated workflow suites only. It does not substitute for the manually approved positive Preview invitation E2E, the isolated R2 restore, a PSP Sandbox transaction/atomic ledger, Pages/BFF/Worker/D1 release-version alignment, or an independent security/privacy review.
+
+PR #1239 remains open, draft, and unmerged. The review records fetched at this check contain no independent maintainer approval; the available submitted reviews are comments authored by the PR owner. The release gates and safety boundaries above remain unchanged: onboarding disabled, no production deployment, no merge, no live payment, and no Production data operation.
