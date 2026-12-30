@@ -119,3 +119,13 @@ Le commit documentaire précédent `30fc20ba8a89344a3b214b51e3abe7fc3be54ecf` ne
 - Le diagramme indique que les traces Worker sont désactivées. Pour une recette E2E, prévoir des identifiants de corrélation expurgés côté application ou une activation temporaire strictement Preview approuvée ; ne pas exposer de secrets ni de données personnelles.
 
 Aucune modification de déploiement ou de configuration Cloudflare n'a été effectuée pendant ce contrôle.
+
+
+## CI du dernier HEAD documentaire — 2026-12-30
+
+Le commit `dae6c78c2f52c21a164404f457475caff1ce073f` a bien ses trois workflows GitHub Actions en succès (événement `pull_request`) :
+- PROCHÉLIA migration SQL tests : run `52777889341`.
+- PROCHÉLIA Worker build validation : run `52777889367`.
+- V7 security regression tests : run `52777889419`.
+
+Ces checks attestent la compilation et les tests automatisés du dépôt sur ce HEAD. Ils ne constituent pas une approbation humaine indépendante et ne remplacent pas les recettes distantes invitation, Pages/BFF/Worker/D1, restauration et Stripe Sandbox.
