@@ -188,8 +188,9 @@ export async function verifyStripeWebhookSignature(rawBody, signatureHeader, sec
   const digest = new Uint8Array(await cryptoImpl.subtle.sign(
     "HMAC", key, new TextEncoder().encode(`${timestamp}.${rawBody}`)
   ));
-  let binary = "";
-  for (const byte of digest) binary += String.fromCharCode(byte);
-  const expected = btoa(binary);
-  return signatures.some(signature => constantTimeEqual(signature, expected));
+  let expected = "";
+  for (const byte of digest) expected += byte.toString(16).padStart(2, "0");
+  // Stripe v1 signatures use the hexadecimal HMAC-SHA256 digest.
+  return signatures.some(signature => /^[a-f0-9]{64}$/i.test(signature) &&
+    constantTimeEqual(signature.toLowerCase(), expected));
 }
