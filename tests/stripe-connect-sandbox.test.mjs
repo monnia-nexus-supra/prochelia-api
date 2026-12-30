@@ -52,6 +52,14 @@ test("creates one-time onboarding link without returning or logging secrets", as
   assert.equal(body.use_case.account_onboarding.collection_options.fields, "eventually_due");
 });
 
+test("rejects insecure Stripe onboarding redirect URLs before calling Stripe", async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls++; throw new Error("unexpected network call"); };
+  const valid = { accountId: "acct_test_1", refreshUrl: "https://preview.example.test/refresh", returnUrl: "https://preview.example.test/return" };
+  await assert.rejects(() => createStripeOnboardingLink(env, { ...valid, refreshUrl: "http://preview.example.test/refresh" }, { idempotencyKey: "bad-http", fetchImpl }), { message: "INVALID_ONBOARDING_URL" });
+  await assert.rejects(() => createStripeOnboardingLink(env, { ...valid, returnUrl: "https://user:pass@preview.example.test/return" }, { idempotencyKey: "bad-credentials", fetchImpl }), { message: "INVALID_ONBOARDING_URL" });
+  assert.equal(calls, 0);
+});
 test("creates a platform PaymentIntent with EUR and mission metadata, not an immediate transfer", async () => {
   const calls = [];
   await createStripeMissionPaymentIntent(env, {
