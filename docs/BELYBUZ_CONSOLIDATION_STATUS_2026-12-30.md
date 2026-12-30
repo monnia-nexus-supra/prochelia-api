@@ -2,7 +2,7 @@
 
 Date : 2026-12-30  
 Candidat : PR #1239  
-HEAD contrôlé : `18d1f4f982312674ce6ccbe44e37f059513acb12`  
+HEAD contrôlé : `4a71a988b53a39b9f693ec1b3f83a6ab32a28277`  
 Branche : `belybuz/customer-invitation-onboarding-preview-20261228`
 
 ## Décision de sûreté
@@ -17,7 +17,7 @@ Sortie requise : workflow manuel opt-in distinct, cible Preview isolée, vérifi
 
 ## 2. D1 0034/0035
 
-Base Preview contrôlée en lecture seule : `prochelia-preview-eu-2026-11-17`, UUID `e3cf167c-37e1-4d72-9ac6-b3e27c14b97f`. Nouveau contrôle D1 du 30/12/2026 : les migrations 0034 et 0035 sont toutes deux présentes dans `d1_migrations`, les deux tables d'invitation et leur journal existent, et les 11 triggers `trg_org_invitation_*` sont présents. Les horodatages précédemment relevés sont 0034 le 28/12/2026 à 19:29:41 et 0035 le 29/12/2026 à 06:16:32.
+Base Preview contrôlée en lecture seule : `prochelia-preview-eu-2026-11-17`, UUID `e3cf167c-37e1-4d72-9ac6-b3e27c14b97f`. Nouveau contrôle D1 du 30/12/2026 : le registre contient 36 migrations et la dernière est `0035_invitation_acceptance_guard_hardening.sql` ; les migrations 0034 et 0035 sont présentes, les deux tables d'invitation et leur journal existent, et les 11 triggers `trg_org_invitation_*` sont présents. Les horodatages précédemment relevés sont 0034 le 28/12/2026 à 19:29:41 et 0035 le 29/12/2026 à 06:16:32.
 
 Point de revue : 0035 réinstalle le trigger d'acceptation avec les mêmes prédicats métier déjà présents dans 0034. Ne pas réécrire l'historique appliqué ; documenter cette migration comme réinstallation/normalisation, sauf nouveau besoin démontré par une migration future.
 
@@ -29,7 +29,7 @@ La preuve de version alignée n'est pas acquise : le dernier déploiement Pages 
 
 ## 4. Sauvegardes et restauration
 
-Contrôle R2 en lecture seule du 30/12/2026 : le bucket EU `prochelia-preview-backups-eu-locked` contient 30 objets sous le préfixe de la base Preview, soit 15 exports `.sql.gpg` et 15 sidecars `.sql.gpg.sha256`. La règle de rétention `belybuz-preview-d1-retention-90d` est activée pour `preview-d1/` avec `maxAgeSeconds=7776000` (90 jours). Les tables D1 de suivi `backup_runs`, `backup_verifications` et `backup_objects` étaient vides lors du contrôle précédent. La cible isolée de restauration précédemment examinée contient 119 tables et ne doit pas être écrasée. L'inventaire des objets et la règle de rétention ne prouvent pas à eux seuls le déchiffrement, l'intégrité ni une restauration réussie.
+Contrôle R2 en lecture seule du 30/12/2026 : le bucket EU `prochelia-preview-backups-eu-locked` contient 30 objets sous le préfixe de la base Preview, soit 15 exports `.sql.gpg` et 15 sidecars `.sql.gpg.sha256`. La règle de rétention `belybuz-preview-d1-retention-90d` est activée pour `preview-d1/` avec `maxAgeSeconds=7776000` (90 jours). Nouveau contrôle D1 du 30/12/2026 : `backup_runs`, `backup_verifications` et `backup_objects` contiennent chacune zéro ligne ; le suivi D1 des sauvegardes n'est donc pas alimenté, même si les objets R2 sont présents. La cible isolée de restauration précédemment examinée contient 119 tables et ne doit pas être écrasée. L'inventaire des objets et la règle de rétention ne prouvent pas à eux seuls le déchiffrement, l'intégrité ni une restauration réussie.
 
 Sortie requise : provisionner une nouvelle D1 Preview isolée et vide, sélectionner un objet R2 précis, vérifier checksum/déchiffrement/import/intégrité/FK, puis conserver le manifeste de résultat. Ne pas assouplir la garde de base vide.
 
@@ -45,10 +45,10 @@ Les tests V7 passent sur le HEAD contrôlé. Cela ne constitue pas un audit ind�
 
 ## 7. CI, revue et intégration
 
-Sur le HEAD exact `18d1f4f982312674ce6ccbe44e37f059513acb12`, les trois workflows GitHub Actions sont terminés avec succès :
-- V7 security regression tests — run `52771984986` ; lint des workflows Preview et tests de régression d'autorisation réussis.
-- PROCHÉLIA Worker build validation — run `52771985028` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
-- PROCHÉLIA migration SQL tests — run `52771984985` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
+Sur le HEAD exact `4a71a988b53a39b9f693ec1b3f83a6ab32a28277`, les trois workflows GitHub Actions sont terminés avec succès :
+- V7 security regression tests — run `52772229090` ; lint des workflows Preview et tests de régression d'autorisation réussis.
+- PROCHÉLIA Worker build validation — run `52772229039` ; syntaxe Worker, contrats Pages→Worker, lint du déploiement Preview, génération de configuration et validation bundle Wrangler (sans déploiement) réussis.
+- PROCHÉLIA migration SQL tests — run `52772229038` ; lint du workflow de restauration isolée et tests SQL/ledger réussis.
 
 Ces jobs valident le commit documentaire exact et les suites automatisées correspondantes. Ils ne constituent pas une recette positive d'invitation sur les services Preview déployés, un test de restauration réel ni une transaction Stripe Sandbox.
 
@@ -69,3 +69,8 @@ Le projet Pages `prochelia` a été interrogé en lecture seule. Le dernier Prev
 ## Contrôle R2 en lecture seule — 30/12/2026
 
 Le bucket `prochelia-preview-backups-eu-locked` a été interrogé avec le header de juridiction `eu`. Le préfixe `preview-d1/prochelia-preview-eu-2026-11-17/` retourne 30 objets (15 exports chiffrés et 15 sidecars SHA-256). La règle Object Lock/retention `belybuz-preview-d1-retention-90d` est activée, 90 jours sur `preview-d1/`. Aucun objet n'a été téléchargé/déchiffré et aucune restauration n'a été exécutée dans ce contrôle.
+
+
+## Contrôle D1 et CI exact-HEAD — 30/12/2026
+
+Le registre `d1_migrations` retourne 36 entrées ; la migration maximale est `0035_invitation_acceptance_guard_hardening.sql`. Les tables `backup_runs`, `backup_verifications` et `backup_objects` retournent chacune zéro ligne. Les trois workflows CI du HEAD `4a71a988b53a39b9f693ec1b3f83a6ab32a28277` sont terminés avec succès : V7 `52772229090`, Worker `52772229039`, SQL `52772229038`.
