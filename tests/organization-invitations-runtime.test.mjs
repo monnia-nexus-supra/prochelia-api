@@ -195,6 +195,35 @@ test("new client and provider invitations create active tenant membership and pe
   }
 });
 
+test("concurrent invitation acceptance is single-use and creates exactly one account and membership",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Concurrent Acceptance Org",country_code:"FR"},idempotencyKey:"org-create-concurrent-0001"});
+  const organizationId=org.payload.organization.id;
+  const created=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-concurrent-0001",body:{email:"concurrent@example.invalid",role:"CLIENT"}});
+  assert.equal(created.response.status,201);
+  const acceptanceBody={
+    invite_token:created.payload.invite_token,
+    adult_confirmed:true,
+    first_name:"Concurrent",
+    last_name:"Invitee",
+    password:"StrongPassword!123"
+  };
+  const attempts=await Promise.all([
+    call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:acceptanceBody}),
+    call(fx.env,{path:"/api/auth/invitations/accept",method:"POST",body:acceptanceBody})
+  ]);
+  const statuses=attempts.map(item=>item.response.status);
+  assert.equal(statuses.filter(status=>status===201).length,1,JSON.stringify(statuses));
+  assert.ok(statuses.every(status=>status===201||status===404||status===409),JSON.stringify(statuses));
+  const invitation=fx.database.prepare("SELECT status,accepted_user_id FROM organization_invitations WHERE id=?").get(created.payload.invitation.id);
+  assert.equal(invitation.status,"ACCEPTED");
+  assert.ok(invitation.accepted_user_id);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM users WHERE lower(email)='concurrent@example.invalid'").get().n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND user_id=? AND status='active'").get(organizationId,invitation.accepted_user_id).n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_invitation_events WHERE invitation_id=? AND event_type='ACCEPTED'").get(created.payload.invitation.id).n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id=?").get(invitation.accepted_user_id).n,1);
+});
+
 test("existing invited accounts must authenticate as the invited email and confirm adulthood",async t=>{
   const fx=await fixture(); t.after(()=>fx.database.close());
   const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Existing Account Org",country_code:"FR"},idempotencyKey:"org-create-runtime-0005"});
