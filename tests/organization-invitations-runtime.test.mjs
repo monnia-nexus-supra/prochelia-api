@@ -247,6 +247,43 @@ test("existing invited accounts must authenticate as the invited email and confi
   assert.equal(wrongAccount.response.status,403);
 });
 
+
+test("existing provider account with a legacy NULL tenant profile is attached to the invited organization",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Existing Provider Org",country_code:"FR"},idempotencyKey:"org-existing-provider-0001"});
+  const organizationId=org.payload.organization.id;
+  const invitation=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId,idempotencyKey:"invite-existing-provider-01",body:{email:"existing-provider@example.invalid",role:"PROVIDER"}});
+  assert.equal(invitation.response.status,201);
+  const token=randomUUID()+randomUUID();
+  fx.database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES('existing-provider-user','intervenant','existing-provider@example.invalid','Existing','Provider','TEST_ONLY_NOT_AUTHENTICATABLE','active')").run();
+  fx.database.prepare("INSERT INTO intervenants(id,user_id,tenant_id,validation_status) VALUES('existing-provider-profile','existing-provider-user',NULL,'pending')").run();
+  fx.database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('existing-provider-session','existing-provider-user',?,?)").run(digest(token),"2099-01-01T00:00:00.000Z");
+  const accepted=await call(fx.env,{token,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:invitation.payload.invite_token,adult_confirmed:true}});
+  assert.equal(accepted.response.status,200,JSON.stringify(accepted.payload));
+  assert.equal(fx.database.prepare("SELECT tenant_id FROM intervenants WHERE user_id='existing-provider-user'").get().tenant_id,organizationId);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND user_id='existing-provider-user' AND role='PROVIDER' AND status='active'").get(organizationId).n,1);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_resource_links WHERE organization_id=? AND resource_type='intervenant' AND resource_id='existing-provider-profile' AND status='active'").get(organizationId).n,1);
+});
+
+test("existing account profile already linked to another tenant cannot accept a foreign organization invitation",async t=>{
+  const fx=await fixture(); t.after(()=>fx.database.close());
+  const orgA=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"Invitation Target Org",country_code:"FR"},idempotencyKey:"org-cross-tenant-target-01"});
+  const orgB=await call(fx.env,{token:fx.otherManagerToken,path:"/api/organizations",method:"POST",body:{display_name:"Existing Profile Org",country_code:"FR"},idempotencyKey:"org-cross-tenant-existing-01"});
+  const targetId=orgA.payload.organization.id, existingTenantId=orgB.payload.organization.id;
+  const invitation=await call(fx.env,{token:fx.managerToken,path:"/api/organizations/invitations",method:"POST",organizationId:targetId,idempotencyKey:"invite-cross-tenant-profile-01",body:{email:"cross-tenant-existing@example.invalid",role:"CLIENT"}});
+  assert.equal(invitation.response.status,201);
+  const token=randomUUID()+randomUUID();
+  fx.database.prepare("INSERT INTO users(id,role,email,first_name,last_name,password_hash,status) VALUES('cross-tenant-existing-user','client','cross-tenant-existing@example.invalid','Existing','Tenant','TEST_ONLY_NOT_AUTHENTICATABLE','active')").run();
+  fx.database.prepare("INSERT INTO clients(id,user_id,tenant_id) VALUES('cross-tenant-existing-profile','cross-tenant-existing-user',?)").run(existingTenantId);
+  fx.database.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES('cross-tenant-existing-session','cross-tenant-existing-user',?,?)").run(digest(token),"2099-01-01T00:00:00.000Z");
+  const accepted=await call(fx.env,{token,path:"/api/auth/invitations/accept",method:"POST",body:{invite_token:invitation.payload.invite_token,adult_confirmed:true}});
+  assert.equal(accepted.response.status,409);
+  assert.equal(accepted.payload.error,"PROFILE_ALREADY_LINKED_TO_ANOTHER_ORGANIZATION");
+  assert.equal(fx.database.prepare("SELECT tenant_id FROM clients WHERE user_id='cross-tenant-existing-user'").get().tenant_id,existingTenantId);
+  assert.equal(fx.database.prepare("SELECT COUNT(*) AS n FROM organization_memberships WHERE organization_id=? AND user_id='cross-tenant-existing-user'").get(targetId).n,0);
+  assert.equal(fx.database.prepare("SELECT status FROM organization_invitations WHERE id=?").get(invitation.payload.invitation.id).status,"PENDING");
+});
+
 test("invitation list and revoke are restricted to OWNER and MANAGER memberships",async t=>{
   const fx=await fixture(); t.after(()=>fx.database.close());
   const org=await call(fx.env,{token:fx.managerToken,path:"/api/organizations",method:"POST",body:{display_name:"RBAC Org",country_code:"FR"},idempotencyKey:"org-create-rbac-0001"});
