@@ -54,3 +54,14 @@ test("login uses atomic per-account and per-IP throttling before user lookup", (
   const handler = source.slice(loginStart, userLookup);
   assert.match(handler, /loginAttemptRateLimit\(request, env, email\)/);
 });
+
+test("security rate-limit identity never trusts a client-supplied X-Forwarded-For header", () => {
+  const start = source.indexOf("async function productionSubjectHash");
+  const end = source.indexOf("\nasync function productionRateLimit", start);
+  assert.notEqual(start, -1, "production subject hash helper must exist");
+  assert.notEqual(end, -1, "production subject hash helper boundary must exist");
+  const helper = source.slice(start, end);
+  assert.match(helper, /CF-Connecting-IP/);
+  assert.match(helper, /\|\s*'unknown'/);
+  assert.doesNotMatch(helper, /X-Forwarded-For/);
+});
